@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
 <title>Lightair Space Tag</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,51 +13,39 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root { --cyan:#2ff3ff; --violet:#9b5cff; --pink:#ff4fd8; --red:#ff3b5c; --blue:#3b8cff; --panel:rgba(10,14,40,.72); }
-  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:'Orbitron', system-ui, sans-serif; color:#e8f6ff; touch-action:none; user-select:none; -webkit-user-select:none; letter-spacing:.04em; }
-  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; z-index:20; text-align:center; padding:20px; box-sizing:border-box;
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:'Orbitron', system-ui, sans-serif; color:#e8f6ff; touch-action:none; user-select:none; -webkit-user-select:none; letter-spacing:.04em; overscroll-behavior:none; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:20; text-align:center; padding:20px; box-sizing:border-box; overflow-y:auto;
     background:
       radial-gradient(ellipse at 20% 15%, rgba(155,92,255,.35), transparent 55%),
       radial-gradient(ellipse at 80% 85%, rgba(47,243,255,.28), transparent 55%),
       radial-gradient(ellipse at 50% 50%, rgba(255,79,216,.10), transparent 60%),
       #03041a; }
   .screen.on { display:flex; }
-  .screen::before { content:''; position:absolute; inset:0; pointer-events:none; opacity:.8;
-    background-image:
-      radial-gradient(1.5px 1.5px at 12% 22%, #fff, transparent),
-      radial-gradient(1px 1px at 33% 68%, #cfe, transparent),
-      radial-gradient(1.5px 1.5px at 58% 14%, #fff, transparent),
-      radial-gradient(1px 1px at 76% 44%, #bdf, transparent),
-      radial-gradient(2px 2px at 88% 72%, #fff, transparent),
-      radial-gradient(1px 1px at 22% 88%, #fff, transparent),
-      radial-gradient(1.5px 1.5px at 66% 90%, #dfe, transparent),
-      radial-gradient(1px 1px at 92% 12%, #fff, transparent);
-    animation:twinkle 4s ease-in-out infinite alternate; }
-  @keyframes twinkle { from { opacity:.45; } to { opacity:.95; } }
   .screen > * { position:relative; z-index:1; }
   h1 { margin:0; font-size:38px; font-weight:900; letter-spacing:.12em; text-transform:uppercase;
     background:linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent;
     filter:drop-shadow(0 0 14px rgba(47,243,255,.55)); }
   h2 { margin:0; font-weight:700; color:var(--cyan); text-shadow:0 0 12px var(--cyan); text-transform:uppercase; letter-spacing:.1em; }
   .tag { color:#9fb4ff; font-size:15px; letter-spacing:.25em; text-transform:uppercase; }
-  .btn { font-family:inherit; font-size:20px; font-weight:900; letter-spacing:.14em; text-transform:uppercase; border:2px solid var(--cyan); border-radius:999px; padding:16px 38px; color:#eaffff; cursor:pointer;
+  .btn { font-family:inherit; font-size:18px; font-weight:900; letter-spacing:.14em; text-transform:uppercase; border:2px solid var(--cyan); border-radius:999px; padding:14px 34px; color:#eaffff; cursor:pointer;
     background:linear-gradient(135deg, rgba(47,243,255,.28), rgba(155,92,255,.40)); box-shadow:0 0 18px rgba(47,243,255,.55), inset 0 0 14px rgba(47,243,255,.25); transition:transform .12s, box-shadow .12s; }
-  .btn:active { transform:scale(.96); box-shadow:0 0 30px rgba(47,243,255,.9), inset 0 0 20px rgba(47,243,255,.4); }
+  .btn:active { transform:scale(.96); }
   .btn:disabled { border-color:#445; color:#778; background:rgba(40,44,70,.6); box-shadow:none; }
+  .btn.small { font-size:13px; padding:9px 20px; }
   input.name { font-family:inherit; font-size:20px; padding:14px; border-radius:14px; border:2px solid var(--violet); background:rgba(8,10,34,.85); color:#eaffff; text-align:center; width:240px; letter-spacing:.08em;
     box-shadow:0 0 14px rgba(155,92,255,.5); outline:none; user-select:text; -webkit-user-select:text; touch-action:auto; }
   input.name::placeholder { color:#6b78b8; }
   #err { color:var(--pink); text-shadow:0 0 8px var(--pink); font-size:14px; }
-  #count { font-size:44px; font-weight:900; color:var(--cyan); text-shadow:0 0 16px var(--cyan); }
-  #plist { font-size:17px; min-width:260px; text-align:left; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:10px 18px; box-shadow:0 0 18px rgba(47,243,255,.25); }
-  #plist div { padding:5px 0; }
+  #count { font-size:40px; font-weight:900; color:var(--cyan); text-shadow:0 0 16px var(--cyan); }
+  #plist { font-size:16px; min-width:260px; text-align:left; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:8px 16px; box-shadow:0 0 18px rgba(47,243,255,.25); }
+  #plist .prow { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 0; }
   #hint { color:#9fb4ff; font-size:13px; letter-spacing:.12em; }
-  #settings { background:var(--panel); border:1px solid rgba(155,92,255,.7); border-radius:16px; padding:12px 18px; text-align:left; font-size:15px; box-shadow:0 0 18px rgba(155,92,255,.4); }
-  #settings .ttl { font-weight:900; color:var(--violet); text-shadow:0 0 10px var(--violet); margin-bottom:8px; text-transform:uppercase; letter-spacing:.14em; }
-  #settings .row { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:4px 0; }
+  #settings { background:var(--panel); border:1px solid rgba(155,92,255,.7); border-radius:16px; padding:10px 16px; text-align:left; font-size:15px; box-shadow:0 0 18px rgba(155,92,255,.4); }
+  #settings .ttl { font-weight:900; color:var(--violet); text-shadow:0 0 10px var(--violet); margin-bottom:6px; text-transform:uppercase; letter-spacing:.14em; }
+  #settings .row { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:3px 0; }
   #settings select { font-family:inherit; font-size:15px; padding:6px 10px; border-radius:10px; border:1px solid var(--cyan); background:#070a26; color:#eaffff; touch-action:auto; }
   #cam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .25s, filter .25s; }
   #fx { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
-  #frame { position:fixed; inset:0; pointer-events:none; z-index:2; }
   #hitflash { position:fixed; inset:0; background:radial-gradient(circle, rgba(255,40,80,.15), rgba(255,30,70,.7)); opacity:0; pointer-events:none; z-index:15; transition:opacity .35s; }
   #hitflash.on { opacity:1; transition:none; }
   @keyframes shake {
@@ -62,25 +53,28 @@
     45% { transform:translate(-10px,-6px); } 60% { transform:translate(9px,9px); } 80% { transform:translate(-5px,3px); } 100% { transform:translate(0,0); }
   }
   body.shake #cam, body.shake #top, body.shake #who, body.shake #bars, body.shake .circle, body.shake #cross { animation:shake .5s; }
-  #cross { position:fixed; left:50%; top:50%; width:74px; height:74px; margin:-37px 0 0 -37px; border:2px solid var(--cyan); border-radius:50%; pointer-events:none; box-shadow:0 0 14px var(--cyan), inset 0 0 12px rgba(47,243,255,.4); z-index:3; animation:pulse 2s ease-in-out infinite; }
+  /* team-colour band on all four sides: thinner than before, still bright */
+  #beacon { position:fixed; inset:0; display:none; z-index:3; pointer-events:none; box-sizing:border-box; border-style:solid; border-width:0; }
+  #beacon.on { display:block; border-width:6vmin; }
+  #cross { position:fixed; left:50%; top:50%; width:74px; height:74px; margin:-37px 0 0 -37px; border:2px solid var(--cyan); border-radius:50%; pointer-events:none; box-shadow:0 0 14px var(--cyan), inset 0 0 12px rgba(47,243,255,.4); z-index:4; animation:pulse 2s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { transform:scale(1); opacity:.9; } 50% { transform:scale(1.08); opacity:1; } }
   #cross::before, #cross::after { content:''; position:absolute; background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
   #cross::before { left:50%; top:-14px; width:2px; height:102px; margin-left:-1px; }
   #cross::after { top:50%; left:-14px; height:2px; width:102px; margin-top:-1px; }
-  #top { position:fixed; top:12px; left:50%; transform:translateX(-50%); display:flex; justify-content:center; align-items:center; gap:18px; font-weight:900; font-size:22px; z-index:4; pointer-events:none;
+  #top { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 12px); left:50%; transform:translateX(-50%); display:flex; justify-content:center; align-items:center; gap:18px; font-weight:900; font-size:22px; z-index:5; pointer-events:none;
     background:var(--panel); border:1px solid rgba(47,243,255,.5); border-radius:999px; padding:6px 22px; box-shadow:0 0 18px rgba(47,243,255,.3); }
   #sr { color:var(--red); text-shadow:0 0 10px var(--red); } #sb { color:var(--blue); text-shadow:0 0 10px var(--blue); }
   #timer { font-size:28px; min-width:84px; text-align:center; color:#fff; text-shadow:0 0 12px var(--cyan); }
-  #who { position:fixed; top:62px; left:0; right:0; text-align:center; font-weight:700; font-size:14px; letter-spacing:.14em; text-shadow:0 0 8px #000; z-index:4; pointer-events:none; }
-  #msg { position:fixed; top:36%; width:100%; text-align:center; font-size:26px; font-weight:900; letter-spacing:.12em; pointer-events:none; color:#fff; text-shadow:0 0 14px var(--cyan), 0 0 4px #000; z-index:4; }
-  .circle { position:fixed; font-family:inherit; font-weight:900; letter-spacing:.06em; border-radius:50%; color:#fff; z-index:6; touch-action:none; border:2px solid; }
-  #fire { right:18px; bottom:96px; width:96px; height:96px; font-size:17px; border-color:#ff8aa0; background:radial-gradient(circle at 35% 30%, #ff7a92, #d4163c 70%); box-shadow:0 0 22px var(--red), inset 0 0 16px rgba(255,255,255,.35); }
-  #scope { right:34px; bottom:204px; width:64px; height:64px; border-color:#8ab6ff; background:radial-gradient(circle at 35% 30%, #6aa4ff, #1b3fa8 70%); box-shadow:0 0 16px var(--blue); }
-  #reload { left:18px; bottom:96px; width:78px; height:78px; font-size:12px; border-color:#ffd37a; background:radial-gradient(circle at 35% 30%, #ffc45c, #a65a00 70%); box-shadow:0 0 16px #ffae33; }
-  #night { left:28px; bottom:186px; width:58px; height:58px; border-color:#8dffb4; background:radial-gradient(circle at 35% 30%, #5dff9a, #0b6b36 70%); box-shadow:0 0 14px #3dff86; }
+  #who { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 62px); left:0; right:0; text-align:center; font-weight:700; font-size:14px; letter-spacing:.14em; text-shadow:0 0 8px #000; z-index:5; pointer-events:none; }
+  #msg { position:fixed; top:36%; width:100%; text-align:center; font-size:26px; font-weight:900; letter-spacing:.12em; pointer-events:none; color:#fff; text-shadow:0 0 14px var(--cyan), 0 0 4px #000; z-index:5; }
+  .circle { position:fixed; font-family:inherit; font-weight:900; letter-spacing:.06em; border-radius:50%; color:#fff; z-index:8; touch-action:none; border:2px solid; }
+  #fire { right:22px; bottom:96px; width:96px; height:96px; font-size:17px; border-color:#ff8aa0; background:radial-gradient(circle at 35% 30%, #ff7a92, #d4163c 70%); box-shadow:0 0 22px var(--red), inset 0 0 16px rgba(255,255,255,.35); }
+  #scope { right:38px; bottom:204px; width:64px; height:64px; border-color:#8ab6ff; background:radial-gradient(circle at 35% 30%, #6aa4ff, #1b3fa8 70%); box-shadow:0 0 16px var(--blue); }
+  #reload { left:22px; bottom:96px; width:78px; height:78px; font-size:12px; border-color:#ffd37a; background:radial-gradient(circle at 35% 30%, #ffc45c, #a65a00 70%); box-shadow:0 0 16px #ffae33; }
+  #night { left:32px; bottom:186px; width:58px; height:58px; border-color:#8dffb4; background:radial-gradient(circle at 35% 30%, #5dff9a, #0b6b36 70%); box-shadow:0 0 14px #3dff86; }
   body.editing .circle { outline:3px dashed #ffe600; }
-  #edit { position:fixed; top:14px; right:10px; z-index:7; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--violet); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; }
-  #bars { position:fixed; left:14px; right:14px; bottom:12px; display:flex; flex-direction:column; gap:7px; z-index:4; pointer-events:none; }
+  #edit { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 14px); right:10px; z-index:9; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--violet); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; }
+  #bars { position:fixed; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom, 0px) + 12px); display:flex; flex-direction:column; gap:7px; z-index:5; pointer-events:none; }
   .bar { height:18px; border:1px solid rgba(255,255,255,.7); background:rgba(5,8,30,.7); border-radius:10px; overflow:hidden; position:relative; }
   .bar i { display:block; height:100%; transition:width .15s; }
   #hpf { background:linear-gradient(90deg, #14d86a, #7dffb0); width:100%; box-shadow:0 0 12px #3dff86; }
@@ -92,8 +86,7 @@
   #deadfill { display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--pink), var(--red)); box-shadow:0 0 14px var(--red); }
   #board { text-align:left; font-size:14px; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:12px 16px; box-shadow:0 0 18px rgba(47,243,255,.25); }
   #board div { padding:4px 0; }
-  #beacon { position:fixed; inset:0; display:none; z-index:3; pointer-events:none; border-style:solid; border-width:0; box-sizing:border-box; }
-  #beacon.on { display:block; border-width:12vmin; }
+  #fsbtn { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 14px); left:10px; z-index:30; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--cyan); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; display:none; }
 </style>
 </head>
 <body>
@@ -153,14 +146,14 @@
 
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="fx"></canvas>
-<div id="frame"></div>
-<div id="hitflash"></div>
 <div id="beacon"></div>
+<div id="hitflash"></div>
 <div id="cross"></div>
 <div id="top"><span id="sr">RED 0</span><span id="timer">3:00</span><span id="sb">BLUE 0</span></div>
 <div id="who"></div>
 <div id="msg"></div>
 <button id="edit">Edit layout</button>
+<button id="fsbtn">Full screen</button>
 <button class="circle" id="night">NV</button>
 <button class="circle" id="reload">RELOAD</button>
 <button class="circle" id="scope">2x</button>
@@ -173,13 +166,16 @@
 <script>
 const MAX_PLAYERS = 8, MIN_PLAYERS = 2, DAMAGE = 20, RESPAWN_MS = 5000;
 const ROOM_ID = 'lightair-4v4-room-1';
-const BAND_NEEDED = 0.06;
 let MATCH_SEC = 180, MAX_AMMO = 20, RELOAD_MS = 3000;
 const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteor','Galaxy','Cosmo','Astro','Zenith','Eclipse','Vortex','Lunar','Stellar'];
 
+// each player's band flashes at its own speed; the camera reads that speed to know WHO was hit
+const BLINK_BASE = 140, BLINK_STEP = 55;
+const SAMPLE_MS = 40, SAMPLE_COUNT = 40, BAND_NEEDED = 0.04;
+
 let ammo = 20, reloading = false, scoped = false, night = false, alive = false;
 let myId = 0, myTeam = '', myName = '', isHost = false, peer = null, hostConn = null, editing = false, myReady = false;
-let deathTimer = null;
+let deathTimer = null, blinkTimer = null;
 const $ = id => document.getElementById(id);
 const cam = $('cam'), fx = $('fx'), fctx = fx.getContext('2d');
 const probe = document.createElement('canvas'), pctx = probe.getContext('2d', { willReadFrequently: true });
@@ -187,11 +183,26 @@ probe.width = 40; probe.height = 40;
 
 let players = [];
 let started = false, left = 180, clock = null;
+let lobbyPlayers = [];
 
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); if (id) $(id).classList.add('on'); }
 function msg(t, ms = 800) { $('msg').textContent = t; setTimeout(() => $('msg').textContent = '', ms); }
 function resize() { fx.width = innerWidth; fx.height = innerHeight; }
 addEventListener('resize', resize); resize();
+
+// ---------- full screen ----------
+function goFull() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    try { const p = req.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
+}
+$('fsbtn').onclick = goFull;
+addEventListener('fullscreenchange', () => {
+  $('fsbtn').style.display = (document.fullscreenElement || !started) ? 'none' : 'block';
+});
 
 const stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 2.2 + .5, v: Math.random() * .0007 + .0002 }));
 const beams = [];
@@ -247,6 +258,7 @@ loadLayout();
 
 // ---------- connecting ----------
 $('play').onclick = async () => {
+  goFull();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     cam.srcObject = stream; await cam.play();
@@ -257,40 +269,52 @@ $('play').onclick = async () => {
   becomeHostOrJoin();
 };
 
+function newPlayer(id, name, conn) {
+  return { id, name, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
+}
+
 function becomeHostOrJoin() {
   peer = new Peer(ROOM_ID);
-  peer.on('open', () => {
-    isHost = true;
-    $('settings').style.display = 'block';
-    $('role').textContent = 'You are the host';
-    players.push({ id: 1, name: myName, conn: null, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null });
-    myId = 1; lobbyUpdate();
-    peer.on('connection', conn => {
-      conn.on('open', () => {
-        if (started || players.length >= MAX_PLAYERS) { conn.send({ t: 'full' }); return setTimeout(() => conn.close(), 500); }
-        const id = nextFreeId();
-        players.push({ id, name: 'Player ' + id, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null });
-        conn.send({ t: 'welcome', id });
-        lobbyUpdate();
-      });
-      conn.on('data', d => hostGets(conn, d));
-      conn.on('close', () => { if (!started) { players = players.filter(p => p.conn !== conn); lobbyUpdate(); } });
-    });
-  });
+  peer.on('open', () => startHosting(1));
   peer.on('error', err => {
     if (err.type === 'unavailable-id') { peer.destroy(); joinAsPlayer(); }
     else $('role').textContent = 'Connection problem: ' + err.type;
   });
 }
+
+// this phone runs the match: it keeps the player list, the clock and the damage
+function startHosting(myNewId, keepPlayers) {
+  isHost = true;
+  hostConn = null;
+  $('settings').style.display = 'block';
+  $('role').textContent = 'You are the host';
+  players = keepPlayers || [];
+  if (!keepPlayers) players.push(newPlayer(1, myName, null));
+  myId = myNewId;
+  myReady = false; $('readybtn').textContent = 'Ready';
+  lobbyUpdate();
+  peer.on('connection', conn => {
+    conn.on('open', () => {
+      if (started || players.length >= MAX_PLAYERS) { conn.send({ t: 'full' }); return setTimeout(() => conn.close(), 500); }
+      const id = nextFreeId();
+      players.push(newPlayer(id, 'Player ' + id, conn));
+      conn.send({ t: 'welcome', id });
+      lobbyUpdate();
+    });
+    conn.on('data', d => hostGets(conn, d));
+    conn.on('close', () => { if (!started) { players = players.filter(p => p.conn !== conn); lobbyUpdate(); } });
+  });
+}
 function nextFreeId() { for (let i = 1; i <= MAX_PLAYERS; i++) if (!players.find(p => p.id === i)) return i; }
 
 function joinAsPlayer() {
+  isHost = false;
   peer = new Peer();
   peer.on('open', () => {
     hostConn = peer.connect(ROOM_ID, { reliable: true });
     hostConn.on('data', handlePlayerMsg);
     hostConn.on('open', () => { $('role').textContent = 'Joined the match'; hostConn.send({ t: 'name', name: myName }); });
-    hostConn.on('close', () => msg('Host left the match', 4000));
+    hostConn.on('close', () => { if (started) { alive = false; msg('Host left. Match over.', 4000); setTimeout(() => location.reload(), 4200); } else { msg('Host left the lobby', 3000); setTimeout(() => location.reload(), 3200); } });
   });
   peer.on('error', err => { $('role').textContent = 'Connection problem: ' + err.type; });
 }
@@ -303,12 +327,20 @@ function lobbyUpdate() {
   sendAll({ t: 'lobby', list });
 }
 function renderLobby(list) {
+  lobbyPlayers = list;
   $('count').textContent = list.length + ' / ' + MAX_PLAYERS;
-  $('plist').innerHTML = list.map(p => '<div>' + (p.ready ? '🚀 ' : '🛰️ ') + p.name + (p.id === myId ? ' (you)' : '') + '</div>').join('');
+  $('plist').innerHTML = list.map(p =>
+    '<div class="prow"><span>' + (p.ready ? '🚀 ' : '🛰️ ') + p.name + (p.id === myId ? ' (you)' : '') + '</span>' +
+    (isHost && p.id !== myId && !started ? '<button class="btn small" data-host="' + p.id + '">Make host</button>' : '') + '</div>'
+  ).join('');
   const allReady = list.length >= MIN_PLAYERS && list.every(p => p.ready);
   $('startbtn').disabled = !allReady;
   $('hint').textContent = list.length < MIN_PLAYERS ? 'Waiting for at least ' + MIN_PLAYERS + ' players...' : (allReady ? 'Everyone is ready. Start the match!' : 'Waiting for everyone to be ready...');
 }
+$('plist').addEventListener('click', e => {
+  const b = e.target.closest('[data-host]');
+  if (b && isHost && !started) transferHost(parseInt(b.dataset.host, 10));
+});
 function sendAll(o) { players.forEach(p => { if (p.conn && p.conn.open) p.conn.send(o); }); }
 
 $('readybtn').onclick = () => {
@@ -318,6 +350,18 @@ $('readybtn').onclick = () => {
   else if (hostConn && hostConn.open) hostConn.send({ t: 'ready', ready: myReady });
 };
 
+// ---------- host transfer (only in the lobby, before the match starts) ----------
+// the old host gives the room name away and becomes a normal player; the chosen player becomes the new host
+function transferHost(targetId) {
+  if (!isHost || started) return;
+  const target = players.find(p => p.id === targetId);
+  if (!target || !target.conn) return;
+  const roster = players.map(p => ({ id: p.id, name: p.name }));
+  target.conn.send({ t: 'becomeHost', roster, from: myId });
+  msg('Passing host...', 2500);
+  setTimeout(() => { location.reload(); }, 600);
+}
+
 // ---------- host logic ----------
 function hostGets(conn, d) {
   const me = players.find(p => p.conn === conn);
@@ -325,7 +369,7 @@ function hostGets(conn, d) {
   if (d.t === 'name') { me.name = String(d.name).slice(0, 14); lobbyUpdate(); }
   if (d.t === 'ready') { me.ready = !!d.ready; lobbyUpdate(); }
   if (d.t === 'start') tryStart();
-  if (d.t === 'hit') applyHit(me);
+  if (d.t === 'hit') applyHit(me, d.target);
 }
 
 function tryStart() {
@@ -343,9 +387,10 @@ function hostStart() {
   shuffled.forEach((p, i) => { p.team = i % 2 === 0 ? 'red' : 'blue'; });
   left = MATCH_SEC;
   const cfg = { time: MATCH_SEC, ammo: MAX_AMMO, reload: RELOAD_MS };
+  const teams = players.map(p => ({ id: p.id, team: p.team }));
   players.forEach(p => {
-    if (p.conn) p.conn.send({ t: 'start', id: p.id, team: p.team, name: p.name, cfg });
-    else beginMatch(p.id, p.team, p.name, cfg);
+    if (p.conn) p.conn.send({ t: 'start', id: p.id, team: p.team, name: p.name, cfg, teams });
+    else beginMatch(p.id, p.team, p.name, cfg, teams);
   });
   clock = setInterval(() => { left--; pushState(); if (left <= 0) endMatch(); }, 1000);
 }
@@ -360,12 +405,11 @@ function pushState() {
   sendAll(st); updateState(st);
 }
 
-// a hit by the shooter lands on one living enemy player
-function applyHit(shooter) {
+// the shooter says WHICH player id they saw; the damage goes to that exact player
+function applyHit(shooter, targetId) {
   if (!started || !shooter || shooter.dead) return;
-  const enemies = players.filter(p => p.team && p.team !== shooter.team && !p.dead);
-  if (!enemies.length) return;
-  const target = enemies[Math.floor(Math.random() * enemies.length)];
+  const target = players.find(p => p.id === targetId);
+  if (!target || target.dead || !target.team || target.team === shooter.team) return;
   shooter.hits++;
   target.hp = Math.max(0, target.hp - DAMAGE);
   if (target.conn) target.conn.send({ t: 'gothit' }); else gotHit();
@@ -396,13 +440,15 @@ function endMatch() {
 }
 
 // ---------- player side ----------
+let teamOf = {};
 function handlePlayerMsg(d) {
   if (d.t === 'gothit') gotHit();
   if (d.t === 'welcome') myId = d.id;
   if (d.t === 'lobby') renderLobby(d.list);
   if (d.t === 'full') $('role').textContent = 'Match full or already started';
-  if (d.t === 'start') beginMatch(d.id, d.team, d.name, d.cfg);
+  if (d.t === 'start') beginMatch(d.id, d.team, d.name, d.cfg, d.teams);
   if (d.t === 'state') updateState(d);
+  if (d.t === 'becomeHost') becomeNewHost(d);
   if (d.t === 'died') {
     alive = false;
     show('dead');
@@ -431,22 +477,49 @@ function handlePlayerMsg(d) {
   if (d.t === 'over') { clearInterval(deathTimer); showOver(d); }
 }
 
+// old host told me to take over: I leave the old room, claim the room name and wait for everyone to rejoin
+function becomeNewHost(d) {
+  msg('You are the new host', 3000);
+  try { if (hostConn) hostConn.close(); } catch (e) {}
+  try { peer.destroy(); } catch (e) {}
+  let tries = 0;
+  const claim = () => {
+    peer = new Peer(ROOM_ID);
+    peer.on('open', () => startHosting(1));
+    peer.on('error', err => {
+      if (err.type === 'unavailable-id' && tries++ < 10) { try { peer.destroy(); } catch (e) {} setTimeout(claim, 700); }
+      else $('role').textContent = 'Connection problem: ' + err.type;
+    });
+  };
+  setTimeout(claim, 1200);
+}
+
 $('startbtn').onclick = () => { if (isHost) tryStart(); else if (hostConn && hostConn.open) hostConn.send({ t: 'start' }); };
 
-function beginMatch(id, team, name, cfg) {
+function startBlink() {
+  clearInterval(blinkTimer);
+  const ms = BLINK_BASE + myId * BLINK_STEP;
+  let on = true;
+  $('beacon').style.opacity = '1';
+  blinkTimer = setInterval(() => { on = !on; $('beacon').style.opacity = on ? '1' : '0.08'; }, ms);
+}
+
+function beginMatch(id, team, name, cfg, teams) {
   if (cfg) { MATCH_SEC = cfg.time; MAX_AMMO = cfg.ammo; RELOAD_MS = cfg.reload; }
+  started = true;
+  teamOf = {}; (teams || []).forEach(t => teamOf[t.id] = t.team);
   ammo = MAX_AMMO; reloading = false; setEnergy();
   $('timer').textContent = Math.floor(MATCH_SEC / 60) + ':' + String(MATCH_SEC % 60).padStart(2, '0');
   myId = id; myTeam = team; myName = name || myName; alive = true; show(null);
   const col = team === 'red' ? '#ff3b5c' : '#3b8cff';
-  $('frame').style.boxShadow = 'inset 0 0 0 10px ' + col + ', inset 0 0 70px 20px ' + col;
   $('who').innerHTML = myName + ' · <span style="color:' + col + ';text-shadow:0 0 10px ' + col + '">' + team.toUpperCase() + ' TEAM</span>';
-  // thick, bright team-colour band on all four sides of my screen
   const lit = team === 'red' ? '#ff0000' : '#0040ff';
   const b = $('beacon');
   b.style.borderColor = lit;
-  b.style.boxShadow = 'inset 0 0 40px 10px ' + lit + ', 0 0 40px 10px ' + lit;
+  b.style.boxShadow = 'inset 0 0 24px 6px ' + lit + ', 0 0 24px 6px ' + lit;
   b.classList.add('on');
+  startBlink();
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) $('fsbtn').style.display = 'block';
   msg('You are ' + myName + ', ' + team.toUpperCase() + ' team', 2500);
 }
 
@@ -466,14 +539,18 @@ function updateState(m) {
 }
 
 function showOver(m) {
+  clearInterval(blinkTimer);
+  $('beacon').classList.remove('on');
   show('over');
   $('winner').textContent = m.winner === 'draw' ? 'Draw' : m.winner.toUpperCase() + ' team wins  ' + m.score.red + ' : ' + m.score.blue;
   $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '</div>').join('');
 }
 
-// ---------- shooting: a hit needs the ENEMY team-colour band in the crosshair ----------
-function enemyBandInSight() {
-  const w = cam.videoWidth, h = cam.videoHeight; if (!w) return false;
+// ---------- shooting ----------
+// sample the centre of the camera for ~1.6 seconds-worth of frames is too slow, so we take a quick burst
+// and count how fast the enemy-colour pixels switch on and off. That speed tells us which player it is.
+function enemyColourFraction() {
+  const w = cam.videoWidth, h = cam.videoHeight; if (!w) return 0;
   const zoom = scoped ? 2 : 1;
   const size = Math.min(w, h) * 0.22 / zoom;
   pctx.drawImage(cam, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 40, 40);
@@ -485,7 +562,45 @@ function enemyBandInSight() {
     const isBlue = b > 150 && b > r * 1.7 && b > g * 1.2;
     if (myTeam === 'red' ? isBlue : isRed) n++;
   }
-  return n / 1600 > BAND_NEEDED;
+  return n / 1600;
+}
+
+function burstSample(frames, gapMs) {
+  return new Promise(resolve => {
+    const out = []; const t0 = performance.now();
+    const tick = () => {
+      out.push({ t: performance.now() - t0, v: enemyColourFraction() });
+      if (out.length >= frames) resolve(out); else setTimeout(tick, gapMs);
+    };
+    tick();
+  });
+}
+
+// who is it? find the enemy whose blink speed best matches the on/off switching we saw
+function guessTarget(samples) {
+  const peak = Math.max(...samples.map(s => s.v));
+  if (peak < BAND_NEEDED) return null;
+  const thr = peak * 0.5;
+  const bits = samples.map(s => s.v >= thr);
+  let flips = 0, lastFlip = samples[0].t, gaps = [];
+  for (let i = 1; i < bits.length; i++) {
+    if (bits[i] !== bits[i - 1]) { flips++; gaps.push(samples[i].t - lastFlip); lastFlip = samples[i].t; }
+  }
+  const enemies = Object.keys(teamOf).map(Number).filter(id => teamOf[id] && teamOf[id] !== myTeam);
+  if (!enemies.length) return null;
+  if (gaps.length < 2) {
+    // barely any switching seen: if there is only one enemy left alive it must be them
+    return enemies.length === 1 ? enemies[0] : null;
+  }
+  gaps.sort((a, b) => a - b);
+  const seen = gaps[Math.floor(gaps.length / 2)];
+  let best = null, bestErr = 1e9;
+  enemies.forEach(id => {
+    const want = BLINK_BASE + id * BLINK_STEP;
+    const err = Math.abs(want - seen);
+    if (err < bestErr) { bestErr = err; best = id; }
+  });
+  return best;
 }
 
 function setEnergy() {
@@ -494,15 +609,17 @@ function setEnergy() {
   $('ammomax').textContent = MAX_AMMO;
 }
 
-function fire() {
+async function fire() {
   if (editing || !alive || reloading) return;
   if (ammo <= 0) return reload();
   ammo--; setEnergy();
   beams.push({ life: 12, color: myTeam === 'red' ? '#ff5a78' : '#5aa2ff' });
   if (navigator.vibrate) navigator.vibrate(30);
-  if (enemyBandInSight()) {
-    if (isHost) applyHit(players.find(p => p.id === myId));
-    else if (hostConn && hostConn.open) hostConn.send({ t: 'hit' });
+  const samples = await burstSample(SAMPLE_COUNT, SAMPLE_MS);
+  const target = guessTarget(samples);
+  if (target) {
+    if (isHost) applyHit(players.find(p => p.id === myId), target);
+    else if (hostConn && hostConn.open) hostConn.send({ t: 'hit', target });
   }
   if (ammo === 0) reload();
 }
