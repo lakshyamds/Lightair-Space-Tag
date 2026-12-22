@@ -92,6 +92,8 @@
   #deadfill { display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--pink), var(--red)); box-shadow:0 0 14px var(--red); }
   #board { text-align:left; font-size:14px; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:12px 16px; box-shadow:0 0 18px rgba(47,243,255,.25); }
   #board div { padding:4px 0; }
+  #beacon { position:fixed; inset:0; display:none; z-index:3; pointer-events:none; border-style:solid; border-width:0; box-sizing:border-box; }
+  #beacon.on { display:block; border-width:12vmin; }
 </style>
 </head>
 <body>
@@ -153,6 +155,7 @@
 <canvas id="fx"></canvas>
 <div id="frame"></div>
 <div id="hitflash"></div>
+<div id="beacon"></div>
 <div id="cross"></div>
 <div id="top"><span id="sr">RED 0</span><span id="timer">3:00</span><span id="sb">BLUE 0</span></div>
 <div id="who"></div>
@@ -170,7 +173,7 @@
 <script>
 const MAX_PLAYERS = 8, MIN_PLAYERS = 2, DAMAGE = 20, RESPAWN_MS = 5000;
 const ROOM_ID = 'lightair-4v4-room-1';
-const DARK_NEEDED = 0.30, BRIGHT_NEEDED = 0.30;
+const BAND_NEEDED = 0.06;
 let MATCH_SEC = 180, MAX_AMMO = 20, RELOAD_MS = 3000;
 const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteor','Galaxy','Cosmo','Astro','Zenith','Eclipse','Vortex','Lunar','Stellar'];
 
@@ -438,6 +441,12 @@ function beginMatch(id, team, name, cfg) {
   const col = team === 'red' ? '#ff3b5c' : '#3b8cff';
   $('frame').style.boxShadow = 'inset 0 0 0 10px ' + col + ', inset 0 0 70px 20px ' + col;
   $('who').innerHTML = myName + ' · <span style="color:' + col + ';text-shadow:0 0 10px ' + col + '">' + team.toUpperCase() + ' TEAM</span>';
+  // thick, bright team-colour band on all four sides of my screen
+  const lit = team === 'red' ? '#ff0000' : '#0040ff';
+  const b = $('beacon');
+  b.style.borderColor = lit;
+  b.style.boxShadow = 'inset 0 0 40px 10px ' + lit + ', 0 0 40px 10px ' + lit;
+  b.classList.add('on');
   msg('You are ' + myName + ', ' + team.toUpperCase() + ' team', 2500);
 }
 
@@ -462,21 +471,21 @@ function showOver(m) {
   $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '</div>').join('');
 }
 
-// ---------- shooting: a hit needs a phone in front of the camera ----------
-function phoneInFront() {
+// ---------- shooting: a hit needs the ENEMY team-colour band in the crosshair ----------
+function enemyBandInSight() {
   const w = cam.videoWidth, h = cam.videoHeight; if (!w) return false;
   const zoom = scoped ? 2 : 1;
-  const size = Math.min(w, h) * 0.5 / zoom;
+  const size = Math.min(w, h) * 0.22 / zoom;
   pctx.drawImage(cam, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 40, 40);
   const d = pctx.getImageData(0, 0, 40, 40).data;
-  let n = 0, dark = 0, bright = 0;
+  let n = 0;
   for (let i = 0; i < d.length; i += 4) {
-    const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
-    n++;
-    if (v < 45) dark++;
-    if (v > 215) bright++;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const isRed = r > 150 && r > g * 1.7 && r > b * 1.5;
+    const isBlue = b > 150 && b > r * 1.7 && b > g * 1.2;
+    if (myTeam === 'red' ? isBlue : isRed) n++;
   }
-  return dark / n > DARK_NEEDED || bright / n > BRIGHT_NEEDED;
+  return n / 1600 > BAND_NEEDED;
 }
 
 function setEnergy() {
@@ -491,7 +500,7 @@ function fire() {
   ammo--; setEnergy();
   beams.push({ life: 12, color: myTeam === 'red' ? '#ff5a78' : '#5aa2ff' });
   if (navigator.vibrate) navigator.vibrate(30);
-  if (phoneInFront()) {
+  if (enemyBandInSight()) {
     if (isHost) applyHit(players.find(p => p.id === myId));
     else if (hostConn && hostConn.open) hostConn.send({ t: 'hit' });
   }
