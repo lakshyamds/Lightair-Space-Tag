@@ -96,6 +96,7 @@
   #shieldfx { position:fixed; inset:0; z-index:4; pointer-events:none; opacity:0; box-shadow:inset 0 0 60px 20px rgba(255,226,122,.85); transition:opacity .2s; }
   #shieldfx.on { opacity:1; }
   #streak { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 82px); left:10px; z-index:5; pointer-events:none; font-size:12px; font-weight:900; color:#ffe27a; text-shadow:0 0 8px #ffd34d; }
+  #objective:active { filter:brightness(1.35); }
   #fsbtn { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 14px); left:10px; z-index:30; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--cyan); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; display:none; }
 </style>
 </head>
@@ -115,6 +116,17 @@
   <div id="plist"></div>
   <div id="settings" style="display:none">
     <div class="ttl">Mission settings</div>
+    <div class="row"><span>Game mode</span>
+      <select id="setMode">
+        <option value="teams">Teams 4v4</option>
+        <option value="ffa">Free For All</option>
+        <option value="flag">Capture the Flag</option>
+        <option value="koth">King of the Hill</option>
+        <option value="virus">Virus</option>
+        <option value="outflow">Outflow</option>
+        <option value="upkeep">Upkeep</option>
+      </select>
+    </div>
     <div class="row"><span>Match time</span>
       <select id="setTime">
         <option value="60">1 min</option>
@@ -145,7 +157,7 @@
   </div>
   <button class="btn" id="readybtn">Ready</button>
   <button class="btn" id="startbtn" disabled>Start match</button>
-  <div id="hint">Needs at least 2 players, all ready.</div>
+  <div id="hint">Needs at least 2 players, all ready.</div><div style="max-width:300px;color:#9fb4ff;font-size:10px;line-height:1.5">Choose a game mode. Flag and control-point modes use the on-screen OBJECTIVE button as a virtual arena interaction.</div>
 </div>
 
 <div id="dead" class="screen">
@@ -166,6 +178,10 @@
 <button id="fsbtn">Full screen</button>
 <div id="killfeed"></div>
 <div id="streak"></div>
+<div id="modehud" style="position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 116px);transform:translateX(-50%);z-index:7;text-align:center;background:rgba(5,8,30,.78);border:1px solid #9b5cff;border-radius:12px;padding:7px 12px;font-size:11px;min-width:190px;max-width:80vw;pointer-events:none">MODE: TEAMS</div>
+<button id="pickup" class="btn small" style="position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);transform:translateX(-50%);z-index:9;padding:8px 13px;font-size:10px">BONUS / MALUS</button>
+<button id="objective" class="btn small" style="position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);transform:translateX(-50%);z-index:9;display:none;padding:10px 16px;font-size:11px">OBJECTIVE</button>
+<div id="liveshud" style="position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 102px);z-index:5;font-size:11px;text-shadow:0 0 6px #000"></div>
 <div id="shieldfx"></div>
 <div id="powerpick"><div class="ttl">POWER-UP READY</div><button class="btn" id="pickhp">Health +150</button><button class="btn" id="pickshield">Shield 10s</button><button class="btn small" id="pickskip">Later</button></div>
 <button class="circle" id="power">POWER</button>
@@ -199,6 +215,16 @@ probe.width = 40; probe.height = 40;
 let players = [];
 let started = false, left = 180, clock = null;
 let lobbyPlayers = [];
+let currentMode = 'teams';
+let objectiveState = { owner: '', redFlag: 'base', blueFlag: 'base', carrier: 0, red: 0, blue: 0 };
+let modeTickCount = 0;
+const MODE_NAMES = { teams:'Teams 4v4', ffa:'Free For All', flag:'Capture the Flag', koth:'King of the Hill', virus:'Virus', outflow:'Outflow', upkeep:'Upkeep' };
+const MODE_HELP = {
+  teams:'Work with your team. Friendly fire is off.', ffa:'Every player is a rival. All players can tag each other.',
+  flag:'Take the enemy flag, then return to your base and capture it.', koth:'Claim the central control point. Hold it to score.',
+  virus:'Infected players spread the virus by tagging opponents. Stay clean!', outflow:'Energy drains continuously. Manage your shots and survive.',
+  upkeep:'Capture and hold the control point to earn team points.'
+};
 
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); if (id) $(id).classList.add('on'); }
 function msg(t, ms = 800) { $('msg').textContent = t; setTimeout(() => $('msg').textContent = '', ms); }
@@ -285,7 +311,7 @@ $('play').onclick = async () => {
 };
 
 function newPlayer(id, name, conn) {
-  return { id, name, conn, ready: false, team: '', hp: MAX_HP, kills: 0, powerCharges: 0, shieldUntil: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
+  return { id, name, conn, ready: false, team: '', hp: MAX_HP, kills: 0, powerCharges: 0, shieldUntil: 0, deaths: 0, hits: 0, lives: 3, energy: 100, infected: false, points: 0, dead: false, respawnTimer: null };
 }
 
 function becomeHostOrJoin() {
@@ -461,6 +487,9 @@ function hostGets(conn, d) {
   if (d.t === 'start') tryStart();
   if (d.t === 'hit') applyHit(me, d.target);
   if (d.t === 'power') applyPower(me, d.choice);
+  if (d.t === 'objective') applyObjective(me);
+  if (d.t === 'pickup') applyPickup(me);
+  if (d.t === 'energyShot' && currentMode === 'outflow') me.energy = Math.max(0, me.energy - 5);
 }
 
 function tryStart() {
@@ -474,52 +503,152 @@ function hostStart() {
   MATCH_SEC = parseInt($('setTime').value, 10);
   MAX_AMMO = parseInt($('setAmmo').value, 10);
   RELOAD_MS = parseInt($('setReload').value, 10);
+  currentMode = $('setMode').value || 'teams';
   const shuffled = [...players].sort(() => Math.random() - 0.5);
-  shuffled.forEach((p, i) => { p.team = i % 2 === 0 ? 'red' : 'blue'; });
+  shuffled.forEach((p, i) => {
+    p.team = i % 2 === 0 ? 'red' : 'blue';
+    p.hp = MAX_HP; p.lives = 3; p.energy = 100; p.infected = false; p.points = 0;
+  });
+  if (currentMode === 'virus') shuffled[0].infected = true;
+  objectiveState = { owner:'', redFlag:'base', blueFlag:'base', carrier:0, red:0, blue:0 };
+  modeTickCount = 0;
   left = MATCH_SEC;
-  const cfg = { time: MATCH_SEC, ammo: MAX_AMMO, reload: RELOAD_MS };
-  const teams = players.map(p => ({ id: p.id, team: p.team }));
+  const cfg = { time: MATCH_SEC, ammo: MAX_AMMO, reload: RELOAD_MS, mode: currentMode };
+  const teams = players.map(p => ({ id: p.id, team: p.team, infected:p.infected }));
   players.forEach(p => {
-    if (p.conn) p.conn.send({ t: 'start', id: p.id, team: p.team, name: p.name, cfg, teams });
+    if (p.conn) p.conn.send({ t: 'start', id: p.id, team: p.team, name: p.name, cfg, teams, mode: currentMode, objective: objectiveState, infected: p.infected });
     else beginMatch(p.id, p.team, p.name, cfg, teams);
   });
-  clock = setInterval(() => { left--; pushState(); if (left <= 0) endMatch(); }, 1000);
+  clock = setInterval(() => { left--; modeTick(); pushState(); if (left <= 0 || modeHasWinner()) endMatch(); }, 1000);
 }
 
 function scores() {
   const s = { red: 0, blue: 0 };
   players.forEach(p => { if (p.team) s[p.team] += p.kills; });
+  if (currentMode === 'flag' || currentMode === 'koth' || currentMode === 'upkeep') { s.red = objectiveState.red; s.blue = objectiveState.blue; }
+  if (currentMode === 'virus') { s.red = players.filter(p => !p.infected && !p.dead).length; s.blue = players.filter(p => p.infected).length; }
   return s;
 }
 function pushState() {
   const now = Date.now();
-  const st = { t: 'state', left, score: scores(), players: players.map(p => ({ id: p.id, hp: p.hp, kills: p.kills, powerCharges: p.powerCharges, shieldRemaining: Math.max(0, p.shieldUntil - now) })) };
+  const st = { t:'state', left, score:scores(), mode:currentMode, objective:objectiveState,
+    players:players.map(p => ({ id:p.id, hp:p.hp, kills:p.kills, powerCharges:p.powerCharges, shieldRemaining:Math.max(0,p.shieldUntil-now), lives:p.lives, energy:p.energy, infected:p.infected, points:p.points, dead:p.dead })) };
   sendAll(st); updateState(st);
+}
+function modeTick() {
+  modeTickCount++;
+  if (currentMode === 'koth' && objectiveState.owner) {
+    objectiveState[objectiveState.owner] += 1;
+    const holder = players.find(p => p.team === objectiveState.owner && !p.dead);
+    if (holder) holder.points++;
+  }
+  if (currentMode === 'upkeep' && objectiveState.owner && modeTickCount % 10 === 0) {
+    objectiveState[objectiveState.owner] += 1;
+    const holder = players.find(p => p.team === objectiveState.owner && !p.dead);
+    if (holder) holder.points++;
+  }
+  if (currentMode === 'outflow') {
+    players.forEach(p => { if (!p.dead) { p.energy = Math.max(0, p.energy - 1); if (p.energy === 0) eliminateByEnergy(p); } });
+  }
+  if (currentMode === 'virus') players.forEach(p => { if (p.infected && !p.dead) p.points++; });
+}
+function modeHasWinner() {
+  if (currentMode === 'flag') return objectiveState.red >= 3 || objectiveState.blue >= 3;
+  if (currentMode === 'koth' || currentMode === 'upkeep') return objectiveState.red >= 20 || objectiveState.blue >= 20;
+  if (currentMode === 'virus') return players.filter(p => !p.infected && !p.dead).length === 0;
+  return false;
+}
+function applyObjective(player) {
+  if (!started || !player || player.dead) return;
+  const team = player.team;
+  if (currentMode === 'flag') {
+    const enemy = team === 'red' ? 'blue' : 'red';
+    if (objectiveState.carrier === player.id) {
+      objectiveState[team] += 1; objectiveState.carrier = 0; objectiveState[enemy+'Flag'] = 'base';
+      msg(player.name + ' CAPTURED THE FLAG!', 1800);
+    } else if (objectiveState[enemy+'Flag'] === 'base') {
+      objectiveState[enemy+'Flag'] = 'carried'; objectiveState.carrier = player.id;
+      msg(player.name + ' TOOK THE ' + enemy.toUpperCase() + ' FLAG!', 1800);
+    } else if (objectiveState[team+'Flag'] === 'carried') {
+      objectiveState[team+'Flag'] = 'base'; objectiveState.carrier = 0; msg('FLAG RETURNED!', 1400);
+    }
+  } else if (currentMode === 'koth' || currentMode === 'upkeep') {
+    objectiveState.owner = objectiveState.owner === team ? '' : team;
+    msg(objectiveState.owner ? team.toUpperCase() + ' CONTROL POINT CLAIMED' : 'CONTROL POINT NEUTRAL', 1500);
+  } else if (currentMode === 'outflow') {
+    player.energy = Math.min(100, player.energy + 20); msg('ENERGY +20', 1000);
+  } else if (currentMode === 'virus') {
+    if (!player.infected) msg('STAY CLEAR OF INFECTED PLAYERS!', 1500);
+    else { player.energy = Math.min(100, player.energy + 10); msg('VIRUS ENERGY +10', 1000); }
+  }
+  pushState();
+}
+function applyPickup(player) {
+  if (!started || !player || player.dead) return;
+  const effects = [
+    {kind:'bonus', text:'BONUS: HEALTH +80', run:()=>player.hp=Math.min(MAX_HP,player.hp+80)},
+    {kind:'bonus', text:'BONUS: ENERGY +25', run:()=>player.energy=Math.min(100,player.energy+25)},
+    {kind:'bonus', text:'BONUS: SHIELD 6s', run:()=>player.shieldUntil=Date.now()+6000},
+    {kind:'bonus', text:'BONUS: +1 LIFE', run:()=>player.lives=Math.min(5,player.lives+1)},
+    {kind:'malus', text:'MALUS: HEALTH -60', run:()=>player.hp=Math.max(1,player.hp-60)},
+    {kind:'malus', text:'MALUS: ENERGY -20', run:()=>player.energy=Math.max(0,player.energy-20)}
+  ];
+  const effect = effects[Math.floor(Math.random()*effects.length)];
+  effect.run();
+  if (player.conn) player.conn.send({t:'pickupResult',text:effect.text}); else msg(effect.text,1800);
+  pushState();
+}
+function eliminateByEnergy(player) {
+  if (player.dead) return;
+  player.dead = true; player.deaths++; player.lives = Math.max(0, player.lives - 1);
+  const respawn = { t:'died', by:'ENERGY DEPLETED', respawn:RESPAWN_MS };
+  if (player.conn) player.conn.send(respawn); else handlePlayerMsg(respawn);
+  clearTimeout(player.respawnTimer);
+  player.respawnTimer = setTimeout(() => {
+    if (player.lives <= 0) { pushState(); return; }
+    player.dead = false; player.energy = 100; player.hp = MAX_HP;
+    if (player.conn) player.conn.send({t:'respawn'}); else handlePlayerMsg({t:'respawn'});
+    pushState();
+  }, RESPAWN_MS);
 }
 
 // the shooter says WHICH player id they saw; the damage goes to that exact player
 function applyHit(shooter, targetId) {
   if (!started || !shooter || shooter.dead) return;
   const target = players.find(p => p.id === targetId);
-  if (!target || target.dead || !target.team || target.team === shooter.team) return;
+  if (!target || target.dead || target.id === shooter.id) return;
+  if (currentMode !== 'ffa' && currentMode !== 'virus' && target.team === shooter.team) return;
   shooter.hits++;
   if (target.shieldUntil > Date.now()) return;
+  if (currentMode === 'virus') {
+    if (!shooter.infected && target.infected) return;
+    if (shooter.infected && !target.infected) {
+      target.infected = true; target.points = 0;
+      if (shooter.conn) shooter.conn.send({t:'infected'}); else msg('VIRUS SPREAD!', 1400);
+      pushState(); return;
+    }
+  }
+  if (currentMode === 'outflow') target.energy = Math.max(0, target.energy - 20);
   target.hp = Math.max(0, target.hp - DAMAGE);
-  if (target.conn) target.conn.send({ t: 'gothit' }); else gotHit();
+  if (target.conn) target.conn.send({t:'gothit'}); else gotHit();
   if (target.hp <= 0) {
     target.dead = true; target.deaths++; shooter.kills++;
     if (shooter.kills % 5 === 0) {
       shooter.powerCharges++;
-      if (shooter.conn) shooter.conn.send({ t: 'powerReady', charges: shooter.powerCharges });
-      else msg('POWER-UP CHARGE READY!', 1800);
+      if (shooter.conn) shooter.conn.send({t:'powerReady',charges:shooter.powerCharges}); else msg('POWER-UP CHARGE READY!',1800);
     }
-    const died = { t: 'died', by: shooter.name, respawn: RESPAWN_MS };
+    if (currentMode === 'flag' && objectiveState.carrier === target.id) {
+      const carriedTeam = target.team === 'red' ? 'blue' : 'red';
+      objectiveState[carriedTeam+'Flag'] = 'base'; objectiveState.carrier = 0;
+    }
+    target.lives = Math.max(0,target.lives-1);
+    const died = {t:'died',by:shooter.name,respawn:RESPAWN_MS};
     if (target.conn) target.conn.send(died); else handlePlayerMsg(died);
     clearTimeout(target.respawnTimer);
     target.respawnTimer = setTimeout(() => {
-      target.hp = MAX_HP;
-      target.dead = false;
-      if (target.conn) target.conn.send({ t: 'respawn' }); else handlePlayerMsg({ t: 'respawn' });
+      if (target.lives <= 0) { pushState(); return; }
+      target.hp = MAX_HP; target.dead = false; target.energy = 100;
+      if (target.conn) target.conn.send({t:'respawn'}); else handlePlayerMsg({t:'respawn'});
       pushState();
     }, RESPAWN_MS);
   }
@@ -532,8 +661,8 @@ function endMatch() {
   const s = scores();
   const winner = s.red === s.blue ? 'draw' : (s.red > s.blue ? 'red' : 'blue');
   const board = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-    .map(p => ({ name: p.name, team: p.team, kills: p.kills, deaths: p.deaths, hits: p.hits }));
-  const over = { t: 'over', winner, score: s, board };
+    .map(p => ({ name: p.name, team: p.team, kills: p.kills, deaths: p.deaths, hits: p.hits, points:p.points, lives:p.lives }));
+  const over = { t: 'over', winner, score: s, board, mode:currentMode };
   sendAll(over); showOver(over);
 }
 
@@ -541,6 +670,8 @@ function endMatch() {
 let teamOf = {};
 function handlePlayerMsg(d) {
   if (d.t === 'gothit') gotHit();
+  if (d.t === 'infected') msg('YOU ARE INFECTED!', 1800);
+  if (d.t === 'pickupResult') msg(d.text, 1800);
   if (d.t === 'powerUsed') msg(d.choice === 'health' ? 'HEALTH +150' : 'SHIELD ACTIVE · 10s', 1600);
   if (d.t === 'powerReady') { $('power').classList.add('ready'); msg('POWER-UP READY!', 1500); }
   if (d.t === 'welcome') { myId = d.id; started = false; }
@@ -548,6 +679,7 @@ function handlePlayerMsg(d) {
   if (d.t === 'full') $('role').textContent = 'Match full or already started';
   if (d.t === 'start') beginMatch(d.id, d.team, d.name, d.cfg, d.teams);
   if (d.t === 'state') updateState(d);
+  if (d.t === 'start' && d.mode) currentMode = d.mode;
   if (d.t === 'becomeHost') becomeNewHost(d);
   if (d.t === 'rejoin') stepDownAndJoin(4500);
   if (d.t === 'died') {
@@ -618,13 +750,18 @@ function startBlink() {
 }
 
 function beginMatch(id, team, name, cfg, teams) {
-  if (cfg) { MATCH_SEC = cfg.time; MAX_AMMO = cfg.ammo; RELOAD_MS = cfg.reload; }
+  if (cfg) { MATCH_SEC = cfg.time; MAX_AMMO = cfg.ammo; RELOAD_MS = cfg.reload; currentMode = cfg.mode || currentMode; }
+  currentMode = currentMode || 'teams';
   started = true;
   teamOf = {}; (teams || []).forEach(t => teamOf[t.id] = t.team);
+  if (currentMode === 'virus' && teams) { const infected = teams.find(t => t.infected); if (infected && infected.id === id) msg('YOU ARE THE FIRST INFECTED!',2200); }
   ammo = MAX_AMMO; reloading = false; setEnergy();
   $('power').classList.remove('ready'); $('powerpick').classList.remove('on');
   $('timer').textContent = Math.floor(MATCH_SEC / 60) + ':' + String(MATCH_SEC % 60).padStart(2, '0');
   myId = id; myTeam = team; myName = name || myName; alive = true; show(null);
+  $('modehud').textContent = (MODE_NAMES[currentMode] || currentMode) + ' · ' + (MODE_HELP[currentMode] || '');
+  $('objective').style.display = ['flag','koth','upkeep','outflow','virus'].includes(currentMode) ? 'block' : 'none';
+  $('objective').textContent = currentMode === 'flag' ? 'FLAG / RETURN' : (currentMode === 'outflow' ? 'RECHARGE +20' : (currentMode === 'virus' ? 'VIRUS STATION' : 'CLAIM CONTROL POINT'));
   const col = team === 'red' ? '#ff3b5c' : '#3b8cff';
   $('who').innerHTML = myName + ' · <span style="color:' + col + ';text-shadow:0 0 10px ' + col + '">' + team.toUpperCase() + ' TEAM</span>';
   const lit = team === 'red' ? '#ff0000' : '#0040ff';
@@ -647,12 +784,19 @@ function gotHit() {
 
 function updateState(m) {
   $('sr').textContent = 'RED ' + m.score.red; $('sb').textContent = 'BLUE ' + m.score.blue;
+  if (m.mode) currentMode = m.mode;
+  if (m.objective) objectiveState = m.objective;
+  $('modehud').textContent = (MODE_NAMES[currentMode] || currentMode) + ' · ' + (currentMode === 'flag' ? ('Carrier: ' + (objectiveState.carrier || 'none')) : ((objectiveState.owner || 'neutral') + ' control'));
+  $('objective').style.display = ['flag','koth','upkeep','outflow','virus'].includes(currentMode) ? 'block' : 'none';
+  $('objective').textContent = currentMode === 'flag' ? 'FLAG / RETURN' : (currentMode === 'outflow' ? 'RECHARGE +20' : (currentMode === 'virus' ? 'VIRUS STATION' : 'CLAIM CONTROL POINT'));
   $('timer').textContent = Math.floor(m.left / 60) + ':' + String(m.left % 60).padStart(2, '0');
   const me = m.players.find(p => p.id === myId);
   if (me) {
     $('hpf').style.width = (me.hp / MAX_HP * 100) + '%'; $('hpn').textContent = me.hp;
     $('power').classList.toggle('ready', (me.powerCharges || 0) > 0);
-    $('streak').textContent = 'KILLS ' + (me.kills || 0) + ' · POWER CHARGES ' + (me.powerCharges || 0);
+    $('streak').textContent = 'KILLS ' + (me.kills || 0) + ' · POWER ' + (me.powerCharges || 0);
+    $('liveshud').textContent = 'LIVES ' + (me.lives == null ? 3 : me.lives) + ' · ENERGY ' + (me.energy == null ? 100 : me.energy) + '% ' + (me.infected ? '· INFECTED' : '');
+    if (currentMode === 'outflow' && me.energy != null) { $('enf').style.width = me.energy + '%'; $('ammo').textContent = me.energy; $('ammomax').textContent = 100; }
     $('shieldfx').classList.toggle('on', (me.shieldRemaining || 0) > 0);
   }
 }
@@ -661,8 +805,8 @@ function showOver(m) {
   clearInterval(blinkTimer);
   $('beacon').classList.remove('on');
   show('over');
-  $('winner').textContent = m.winner === 'draw' ? 'Draw' : m.winner.toUpperCase() + ' team wins  ' + m.score.red + ' : ' + m.score.blue;
-  $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '</div>').join('');
+  $('winner').textContent = m.winner === 'draw' ? 'DRAW' : (m.mode === 'ffa' ? m.winner.toUpperCase() + ' SIDE LEADS' : m.winner.toUpperCase() + ' TEAM WINS') + '  ' + m.score.red + ' : ' + m.score.blue;
+  $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '  points ' + (p.points || 0) + '</div>').join('');
 }
 
 
@@ -693,6 +837,8 @@ $('power').addEventListener('click', () => {
 $('pickhp').addEventListener('click', () => choosePower('health'));
 $('pickshield').addEventListener('click', () => choosePower('shield'));
 $('pickskip').addEventListener('click', () => $('powerpick').classList.remove('on'));
+$('objective').addEventListener('click', () => { if (!alive || !started) return; if (isHost) applyObjective(players.find(p => p.id === myId)); else if (hostConn && hostConn.open) hostConn.send({t:'objective'}); });
+$('pickup').addEventListener('click', () => { if (!alive || !started) return; if (isHost) applyPickup(players.find(p => p.id === myId)); else if (hostConn && hostConn.open) hostConn.send({t:'pickup'}); });
 
 // ---------- shooting ----------
 // sample the centre of the camera for ~1.6 seconds-worth of frames is too slow, so we take a quick burst
@@ -734,7 +880,7 @@ function guessTarget(samples) {
   for (let i = 1; i < bits.length; i++) {
     if (bits[i] !== bits[i - 1]) { flips++; gaps.push(samples[i].t - lastFlip); lastFlip = samples[i].t; }
   }
-  const enemies = Object.keys(teamOf).map(Number).filter(id => teamOf[id] && teamOf[id] !== myTeam);
+  const enemies = Object.keys(teamOf).map(Number).filter(id => teamOf[id] && id !== myId && (currentMode === 'ffa' || currentMode === 'virus' || teamOf[id] !== myTeam));
   if (!enemies.length) return null;
   if (gaps.length < 2) {
     // barely any switching seen: if there is only one enemy left alive it must be them
@@ -761,6 +907,7 @@ async function fire() {
   if (editing || !alive || reloading) return;
   if (ammo <= 0) return reload();
   ammo--; setEnergy();
+  if (currentMode === 'outflow') { const me = players.find(p => p.id === myId); if (isHost && me) { me.energy = Math.max(0, me.energy - 5); pushState(); } else if (hostConn && hostConn.open) hostConn.send({t:'energyShot'}); }
   beams.push({ life: 12, color: myTeam === 'red' ? '#ff5a78' : '#5aa2ff' });
   if (navigator.vibrate) navigator.vibrate(30);
   const samples = await burstSample(SAMPLE_COUNT, SAMPLE_MS);
