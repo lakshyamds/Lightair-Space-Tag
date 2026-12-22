@@ -86,6 +86,16 @@
   #deadfill { display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--pink), var(--red)); box-shadow:0 0 14px var(--red); }
   #board { text-align:left; font-size:14px; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:12px 16px; box-shadow:0 0 18px rgba(47,243,255,.25); }
   #board div { padding:4px 0; }
+  #power { right:120px; bottom:210px; width:70px; height:70px; font-size:11px; border-color:#ffe27a; background:radial-gradient(circle at 35% 30%, #ffe27a, #b8860b 70%); box-shadow:0 0 18px #ffd34d; display:none; }
+  #power.ready { display:block; animation:pulse 1s ease-in-out infinite; }
+  #powerpick { position:fixed; inset:0; z-index:25; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:rgba(3,4,26,.88); padding:20px; box-sizing:border-box; text-align:center; }
+  #powerpick.on { display:flex; }
+  #powerpick .ttl { font-size:22px; font-weight:900; color:var(--cyan); text-shadow:0 0 12px var(--cyan); }
+  #killfeed { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 100px); right:10px; z-index:5; pointer-events:none; text-align:right; font-size:12px; font-weight:700; text-shadow:0 0 6px #000; }
+  #killfeed div { padding:2px 0; }
+  #shieldfx { position:fixed; inset:0; z-index:4; pointer-events:none; opacity:0; box-shadow:inset 0 0 60px 20px rgba(255,226,122,.85); transition:opacity .2s; }
+  #shieldfx.on { opacity:1; }
+  #streak { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 82px); left:10px; z-index:5; pointer-events:none; font-size:12px; font-weight:900; color:#ffe27a; text-shadow:0 0 8px #ffd34d; }
   #fsbtn { position:fixed; top:calc(env(safe-area-inset-top, 0px) + 14px); left:10px; z-index:30; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--cyan); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; display:none; }
 </style>
 </head>
@@ -154,6 +164,11 @@
 <div id="msg"></div>
 <button id="edit">Edit layout</button>
 <button id="fsbtn">Full screen</button>
+<div id="killfeed"></div>
+<div id="streak"></div>
+<div id="shieldfx"></div>
+<div id="powerpick"><div class="ttl">POWER-UP READY</div><button class="btn" id="pickhp">Health +150</button><button class="btn" id="pickshield">Shield 10s</button><button class="btn small" id="pickskip">Later</button></div>
+<button class="circle" id="power">POWER</button>
 <button class="circle" id="night">NV</button>
 <button class="circle" id="reload">RELOAD</button>
 <button class="circle" id="scope">2x</button>
@@ -270,7 +285,7 @@ $('play').onclick = async () => {
 };
 
 function newPlayer(id, name, conn) {
-  return { id, name, conn, ready: false, team: '', hp: MAX_HP, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
+  return { id, name, conn, ready: false, team: '', hp: MAX_HP, kills: 0, powerCharges: 0, shieldUntil: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
 }
 
 function becomeHostOrJoin() {
@@ -361,32 +376,80 @@ function transferHost(targetId) {
   players.forEach(p => { if (p.conn && p.conn.open && p.id !== targetId) p.conn.send({ t: 'rejoin' }); });
   msg('Passing host...', 3000);
   // give the messages a moment to go out, then step down and join the new host as a normal player
-  setTimeout(() => stepDownAndJoin(2500), 500);
+  setTimeout(() => stepDownAndJoin(4000), 700);
 }
 
 // leave the host role without reloading the page, then join ROOM_ID as an ordinary player
+let transferJoinAttempt = 0;
+
+// Leave the old room and keep retrying until the new host is actually reachable.
+// A failed/closed PeerJS connection must not leave the former host stranded.
 function stepDownAndJoin(waitMs) {
+  const attemptId = ++transferJoinAttempt;
   const oldPeer = peer;
-  isHost = false; started = false; myReady = false;
+  isHost = false;
+  started = false;
+  myReady = false;
+  alive = false;
   $('readybtn').textContent = 'Ready';
   $('settings').style.display = 'none';
+  $('powerpick').classList.remove('on');
+  $('power').classList.remove('ready');
   players = [];
-  try { oldPeer.destroy(); } catch (e) {}
+  try { if (oldPeer) oldPeer.destroy(); } catch (e) {}
   $('role').textContent = 'Joining new host...';
+
   let tries = 0;
-  const attempt = () => {
-    peer = new Peer();
-    peer.on('open', () => {
-      hostConn = peer.connect(ROOM_ID, { reliable: true });
-      let opened = false;
-      hostConn.on('data', handlePlayerMsg);
-      hostConn.on('open', () => { opened = true; $('role').textContent = 'Joined the match'; hostConn.send({ t: 'name', name: myName }); });
-      hostConn.on('close', () => { if (started) { alive = false; msg('Host left. Match over.', 4000); setTimeout(() => location.reload(), 4200); } });
-      setTimeout(() => { if (!opened && tries++ < 10) { try { peer.destroy(); } catch (e) {} attempt(); } }, 2500);
-    });
-    peer.on('error', () => { if (tries++ < 10) { try { peer.destroy(); } catch (e) {} setTimeout(attempt, 1200); } else $('role').textContent = 'Could not join new host'; });
+  let retryTimer = null;
+  let connected = false;
+
+  const retry = () => {
+    if (attemptId !== transferJoinAttempt || connected) return;
+    clearTimeout(retryTimer);
+    try { if (peer && !peer.destroyed) peer.destroy(); } catch (e) {}
+    tries++;
+    if (tries > 30) {
+      $('role').textContent = 'Reconnecting...';
+      tries = 0; // keep trying instead of permanently ejecting the old host
+    }
+    retryTimer = setTimeout(attempt, Math.min(1000 + tries * 150, 3000));
   };
-  setTimeout(attempt, waitMs);
+
+  const attempt = () => {
+    if (attemptId !== transferJoinAttempt || connected) return;
+    $('role').textContent = 'Joining new host...';
+    let thisPeer;
+    try { thisPeer = new Peer(); } catch (e) { retry(); return; }
+    peer = thisPeer;
+
+    thisPeer.on('open', () => {
+      if (attemptId !== transferJoinAttempt || connected) return;
+      const conn = thisPeer.connect(ROOM_ID, { reliable: true });
+      hostConn = conn;
+      let opened = false;
+      conn.on('data', handlePlayerMsg);
+      conn.on('open', () => {
+        if (attemptId !== transferJoinAttempt || connected) return;
+        opened = true;
+        connected = true;
+        clearTimeout(retryTimer);
+        $('role').textContent = 'Joined the new host';
+        conn.send({ t: 'name', name: myName });
+      });
+      conn.on('close', () => {
+        if (!opened && attemptId === transferJoinAttempt) retry();
+        else if (started) {
+          alive = false;
+          msg('Host connection lost.', 2500);
+        }
+      });
+      conn.on('error', () => { if (!opened) retry(); });
+      retryTimer = setTimeout(() => { if (!opened) retry(); }, 5000);
+    });
+    thisPeer.on('error', () => retry());
+  };
+
+  setTimeout(attempt, Math.max(0, waitMs || 0));
 }
 
 // ---------- host logic ----------
@@ -397,6 +460,7 @@ function hostGets(conn, d) {
   if (d.t === 'ready') { me.ready = !!d.ready; lobbyUpdate(); }
   if (d.t === 'start') tryStart();
   if (d.t === 'hit') applyHit(me, d.target);
+  if (d.t === 'power') applyPower(me, d.choice);
 }
 
 function tryStart() {
@@ -428,7 +492,8 @@ function scores() {
   return s;
 }
 function pushState() {
-  const st = { t: 'state', left, score: scores(), players: players.map(p => ({ id: p.id, hp: p.hp })) };
+  const now = Date.now();
+  const st = { t: 'state', left, score: scores(), players: players.map(p => ({ id: p.id, hp: p.hp, kills: p.kills, powerCharges: p.powerCharges, shieldRemaining: Math.max(0, p.shieldUntil - now) })) };
   sendAll(st); updateState(st);
 }
 
@@ -438,10 +503,16 @@ function applyHit(shooter, targetId) {
   const target = players.find(p => p.id === targetId);
   if (!target || target.dead || !target.team || target.team === shooter.team) return;
   shooter.hits++;
+  if (target.shieldUntil > Date.now()) return;
   target.hp = Math.max(0, target.hp - DAMAGE);
   if (target.conn) target.conn.send({ t: 'gothit' }); else gotHit();
   if (target.hp <= 0) {
     target.dead = true; target.deaths++; shooter.kills++;
+    if (shooter.kills % 5 === 0) {
+      shooter.powerCharges++;
+      if (shooter.conn) shooter.conn.send({ t: 'powerReady', charges: shooter.powerCharges });
+      else msg('POWER-UP CHARGE READY!', 1800);
+    }
     const died = { t: 'died', by: shooter.name, respawn: RESPAWN_MS };
     if (target.conn) target.conn.send(died); else handlePlayerMsg(died);
     clearTimeout(target.respawnTimer);
@@ -470,6 +541,8 @@ function endMatch() {
 let teamOf = {};
 function handlePlayerMsg(d) {
   if (d.t === 'gothit') gotHit();
+  if (d.t === 'powerUsed') msg(d.choice === 'health' ? 'HEALTH +150' : 'SHIELD ACTIVE · 10s', 1600);
+  if (d.t === 'powerReady') { $('power').classList.add('ready'); msg('POWER-UP READY!', 1500); }
   if (d.t === 'welcome') { myId = d.id; started = false; }
   if (d.t === 'lobby') renderLobby(d.list);
   if (d.t === 'full') $('role').textContent = 'Match full or already started';
@@ -517,10 +590,18 @@ function becomeNewHost(d) {
   let tries = 0;
   const claim = () => {
     peer = new Peer(ROOM_ID);
-    peer.on('open', () => startHosting(1));
+    peer.on('open', () => {
+      $('role').textContent = 'Host transferred successfully';
+      startHosting(1);
+    });
     peer.on('error', err => {
-      if (err.type === 'unavailable-id' && tries++ < 15) { try { peer.destroy(); } catch (e) {} setTimeout(claim, 800); }
-      else $('role').textContent = 'Connection problem: ' + err.type;
+      try { if (peer && !peer.destroyed) peer.destroy(); } catch (e) {}
+      if (err.type === 'unavailable-id' && tries++ < 30) {
+        $('role').textContent = 'Waiting for old host to release room...';
+        setTimeout(claim, 1000);
+      } else {
+        $('role').textContent = 'Host transfer failed: ' + err.type;
+      }
     });
   };
   setTimeout(claim, 1000);
@@ -541,6 +622,7 @@ function beginMatch(id, team, name, cfg, teams) {
   started = true;
   teamOf = {}; (teams || []).forEach(t => teamOf[t.id] = t.team);
   ammo = MAX_AMMO; reloading = false; setEnergy();
+  $('power').classList.remove('ready'); $('powerpick').classList.remove('on');
   $('timer').textContent = Math.floor(MATCH_SEC / 60) + ':' + String(MATCH_SEC % 60).padStart(2, '0');
   myId = id; myTeam = team; myName = name || myName; alive = true; show(null);
   const col = team === 'red' ? '#ff3b5c' : '#3b8cff';
@@ -567,7 +649,12 @@ function updateState(m) {
   $('sr').textContent = 'RED ' + m.score.red; $('sb').textContent = 'BLUE ' + m.score.blue;
   $('timer').textContent = Math.floor(m.left / 60) + ':' + String(m.left % 60).padStart(2, '0');
   const me = m.players.find(p => p.id === myId);
-  if (me) { $('hpf').style.width = (me.hp / MAX_HP * 100) + '%'; $('hpn').textContent = me.hp; }
+  if (me) {
+    $('hpf').style.width = (me.hp / MAX_HP * 100) + '%'; $('hpn').textContent = me.hp;
+    $('power').classList.toggle('ready', (me.powerCharges || 0) > 0);
+    $('streak').textContent = 'KILLS ' + (me.kills || 0) + ' · POWER CHARGES ' + (me.powerCharges || 0);
+    $('shieldfx').classList.toggle('on', (me.shieldRemaining || 0) > 0);
+  }
 }
 
 function showOver(m) {
@@ -577,6 +664,35 @@ function showOver(m) {
   $('winner').textContent = m.winner === 'draw' ? 'Draw' : m.winner.toUpperCase() + ' team wins  ' + m.score.red + ' : ' + m.score.blue;
   $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '</div>').join('');
 }
+
+
+// ---------- power-ups (host validates and applies every power-up) ----------
+function applyPower(player, choice) {
+  if (!started || !player || player.dead || player.powerCharges < 1) return;
+  if (choice === 'health') {
+    player.hp = Math.min(MAX_HP, player.hp + 150);
+  } else if (choice === 'shield') {
+    player.shieldUntil = Date.now() + 10000;
+  } else {
+    return;
+  }
+  player.powerCharges--;
+  if (player.conn) player.conn.send({ t: 'powerUsed', choice });
+  else msg(choice === 'health' ? 'HEALTH +150' : 'SHIELD ACTIVE · 10s', 1600);
+  pushState();
+}
+function choosePower(choice) {
+  $('powerpick').classList.remove('on');
+  if (!alive || !started) return;
+  if (isHost) applyPower(players.find(p => p.id === myId), choice);
+  else if (hostConn && hostConn.open) hostConn.send({ t: 'power', choice });
+}
+$('power').addEventListener('click', () => {
+  if (!editing && alive && $('power').classList.contains('ready')) $('powerpick').classList.add('on');
+});
+$('pickhp').addEventListener('click', () => choosePower('health'));
+$('pickshield').addEventListener('click', () => choosePower('shield'));
+$('pickskip').addEventListener('click', () => $('powerpick').classList.remove('on'));
 
 // ---------- shooting ----------
 // sample the centre of the camera for ~1.6 seconds-worth of frames is too slow, so we take a quick burst
