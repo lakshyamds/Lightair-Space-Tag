@@ -4,69 +4,113 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Lightair Space Tag</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:system-ui, sans-serif; color:#fff; touch-action:none; user-select:none; -webkit-user-select:none; }
-  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#050818; z-index:20; text-align:center; padding:20px; box-sizing:border-box; }
+  :root { --cyan:#2ff3ff; --violet:#9b5cff; --pink:#ff4fd8; --red:#ff3b5c; --blue:#3b8cff; --panel:rgba(10,14,40,.72); }
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:'Orbitron', system-ui, sans-serif; color:#e8f6ff; touch-action:none; user-select:none; -webkit-user-select:none; letter-spacing:.04em; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; z-index:20; text-align:center; padding:20px; box-sizing:border-box;
+    background:
+      radial-gradient(ellipse at 20% 15%, rgba(155,92,255,.35), transparent 55%),
+      radial-gradient(ellipse at 80% 85%, rgba(47,243,255,.28), transparent 55%),
+      radial-gradient(ellipse at 50% 50%, rgba(255,79,216,.10), transparent 60%),
+      #03041a; }
   .screen.on { display:flex; }
-  .btn { font-size:24px; font-weight:800; border:0; border-radius:14px; padding:18px 36px; color:#fff; background:#c22; box-shadow:0 0 18px #f44; }
-  .btn:disabled { background:#444; box-shadow:none; color:#999; }
-  input.name { font-size:22px; padding:12px; border-radius:10px; border:0; text-align:center; width:230px; user-select:text; -webkit-user-select:text; touch-action:auto; }
-  #plist { font-size:20px; min-width:240px; text-align:left; }
-  #plist div { padding:4px 0; }
-  #settings select { font-size:18px; padding:4px 8px; border-radius:8px; touch-action:auto; }
+  .screen::before { content:''; position:absolute; inset:0; pointer-events:none; opacity:.8;
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 22%, #fff, transparent),
+      radial-gradient(1px 1px at 33% 68%, #cfe, transparent),
+      radial-gradient(1.5px 1.5px at 58% 14%, #fff, transparent),
+      radial-gradient(1px 1px at 76% 44%, #bdf, transparent),
+      radial-gradient(2px 2px at 88% 72%, #fff, transparent),
+      radial-gradient(1px 1px at 22% 88%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 66% 90%, #dfe, transparent),
+      radial-gradient(1px 1px at 92% 12%, #fff, transparent);
+    animation:twinkle 4s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity:.45; } to { opacity:.95; } }
+  .screen > * { position:relative; z-index:1; }
+  h1 { margin:0; font-size:38px; font-weight:900; letter-spacing:.12em; text-transform:uppercase;
+    background:linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 14px rgba(47,243,255,.55)); }
+  h2 { margin:0; font-weight:700; color:var(--cyan); text-shadow:0 0 12px var(--cyan); text-transform:uppercase; letter-spacing:.1em; }
+  .tag { color:#9fb4ff; font-size:15px; letter-spacing:.25em; text-transform:uppercase; }
+  .btn { font-family:inherit; font-size:20px; font-weight:900; letter-spacing:.14em; text-transform:uppercase; border:2px solid var(--cyan); border-radius:999px; padding:16px 38px; color:#eaffff; cursor:pointer;
+    background:linear-gradient(135deg, rgba(47,243,255,.28), rgba(155,92,255,.40)); box-shadow:0 0 18px rgba(47,243,255,.55), inset 0 0 14px rgba(47,243,255,.25); transition:transform .12s, box-shadow .12s; }
+  .btn:active { transform:scale(.96); box-shadow:0 0 30px rgba(47,243,255,.9), inset 0 0 20px rgba(47,243,255,.4); }
+  .btn:disabled { border-color:#445; color:#778; background:rgba(40,44,70,.6); box-shadow:none; }
+  input.name { font-family:inherit; font-size:20px; padding:14px; border-radius:14px; border:2px solid var(--violet); background:rgba(8,10,34,.85); color:#eaffff; text-align:center; width:240px; letter-spacing:.08em;
+    box-shadow:0 0 14px rgba(155,92,255,.5); outline:none; user-select:text; -webkit-user-select:text; touch-action:auto; }
+  input.name::placeholder { color:#6b78b8; }
+  #err { color:var(--pink); text-shadow:0 0 8px var(--pink); font-size:14px; }
+  #count { font-size:44px; font-weight:900; color:var(--cyan); text-shadow:0 0 16px var(--cyan); }
+  #plist { font-size:17px; min-width:260px; text-align:left; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:10px 18px; box-shadow:0 0 18px rgba(47,243,255,.25); }
+  #plist div { padding:5px 0; }
+  #hint { color:#9fb4ff; font-size:13px; letter-spacing:.12em; }
+  #settings { background:var(--panel); border:1px solid rgba(155,92,255,.7); border-radius:16px; padding:12px 18px; text-align:left; font-size:15px; box-shadow:0 0 18px rgba(155,92,255,.4); }
+  #settings .ttl { font-weight:900; color:var(--violet); text-shadow:0 0 10px var(--violet); margin-bottom:8px; text-transform:uppercase; letter-spacing:.14em; }
+  #settings .row { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:4px 0; }
+  #settings select { font-family:inherit; font-size:15px; padding:6px 10px; border-radius:10px; border:1px solid var(--cyan); background:#070a26; color:#eaffff; touch-action:auto; }
   #cam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .25s, filter .25s; }
   #fx { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
   #frame { position:fixed; inset:0; pointer-events:none; z-index:2; }
-  #hitflash { position:fixed; inset:0; background:rgba(255,0,0,.55); opacity:0; pointer-events:none; z-index:15; transition:opacity .35s; }
+  #hitflash { position:fixed; inset:0; background:radial-gradient(circle, rgba(255,40,80,.15), rgba(255,30,70,.7)); opacity:0; pointer-events:none; z-index:15; transition:opacity .35s; }
   #hitflash.on { opacity:1; transition:none; }
   @keyframes shake {
     0% { transform:translate(0,0); } 15% { transform:translate(-14px,8px); } 30% { transform:translate(12px,-10px); }
     45% { transform:translate(-10px,-6px); } 60% { transform:translate(9px,9px); } 80% { transform:translate(-5px,3px); } 100% { transform:translate(0,0); }
   }
   body.shake #cam, body.shake #top, body.shake #who, body.shake #bars, body.shake .circle, body.shake #cross { animation:shake .5s; }
-  #cross { position:fixed; left:50%; top:50%; width:70px; height:70px; margin:-35px 0 0 -35px; border:2px solid #0ff; border-radius:50%; pointer-events:none; box-shadow:0 0 12px #0ff; z-index:3; }
-  #cross::before, #cross::after { content:''; position:absolute; background:#0ff; }
-  #cross::before { left:50%; top:-12px; width:2px; height:94px; margin-left:-1px; }
-  #cross::after { top:50%; left:-12px; height:2px; width:94px; margin-top:-1px; }
-  #top { position:fixed; top:14px; left:0; right:0; display:flex; justify-content:center; align-items:center; gap:22px; font-weight:800; font-size:26px; text-shadow:0 0 6px #000; z-index:4; pointer-events:none; }
-  #sr { color:#f55; } #sb { color:#59f; } #timer { font-size:32px; min-width:80px; text-align:center; }
-  #who { position:fixed; top:56px; left:0; right:0; text-align:center; font-weight:700; font-size:16px; text-shadow:0 0 6px #000; z-index:4; pointer-events:none; }
-  #msg { position:fixed; top:36%; width:100%; text-align:center; font-size:28px; font-weight:800; pointer-events:none; text-shadow:0 0 10px #000; z-index:4; }
-  .circle { position:fixed; border:0; border-radius:50%; color:#fff; font-weight:800; z-index:6; touch-action:none; }
-  #fire { right:18px; bottom:90px; width:92px; height:92px; font-size:20px; background:#c22; box-shadow:0 0 16px #f44; }
-  #scope { right:30px; bottom:196px; width:66px; height:66px; background:#238; box-shadow:0 0 12px #48f; }
-  #reload { left:18px; bottom:90px; width:76px; height:76px; background:#860; box-shadow:0 0 12px #fa4; }
-  #night { left:26px; bottom:180px; width:60px; height:60px; background:#164; box-shadow:0 0 10px #4f8; }
-  body.editing .circle { outline:3px dashed #ff0; }
-  #edit { position:fixed; top:14px; right:10px; z-index:7; background:#333; color:#fff; border:1px solid #888; border-radius:8px; padding:6px 10px; font-size:13px; }
-  #bars { position:fixed; left:14px; right:14px; bottom:12px; display:flex; flex-direction:column; gap:6px; z-index:4; pointer-events:none; }
-  .bar { height:16px; border:1px solid #fff; background:#0007; border-radius:8px; overflow:hidden; position:relative; }
-  .bar i { display:block; height:100%; }
-  #hpf { background:#3f3; width:100%; } #enf { background:#4cf; width:100%; }
-  .bar b { position:absolute; left:8px; top:-1px; font-size:12px; }
-  #dead { background:#000c; font-size:34px; }
-  #deadbar { width:80%; max-width:420px; height:18px; border:2px solid #fff; border-radius:10px; overflow:hidden; background:#0008; }
-  #deadfill { display:block; height:100%; width:100%; background:#f44; box-shadow:0 0 12px #f44; }
+  #cross { position:fixed; left:50%; top:50%; width:74px; height:74px; margin:-37px 0 0 -37px; border:2px solid var(--cyan); border-radius:50%; pointer-events:none; box-shadow:0 0 14px var(--cyan), inset 0 0 12px rgba(47,243,255,.4); z-index:3; animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform:scale(1); opacity:.9; } 50% { transform:scale(1.08); opacity:1; } }
+  #cross::before, #cross::after { content:''; position:absolute; background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+  #cross::before { left:50%; top:-14px; width:2px; height:102px; margin-left:-1px; }
+  #cross::after { top:50%; left:-14px; height:2px; width:102px; margin-top:-1px; }
+  #top { position:fixed; top:12px; left:50%; transform:translateX(-50%); display:flex; justify-content:center; align-items:center; gap:18px; font-weight:900; font-size:22px; z-index:4; pointer-events:none;
+    background:var(--panel); border:1px solid rgba(47,243,255,.5); border-radius:999px; padding:6px 22px; box-shadow:0 0 18px rgba(47,243,255,.3); }
+  #sr { color:var(--red); text-shadow:0 0 10px var(--red); } #sb { color:var(--blue); text-shadow:0 0 10px var(--blue); }
+  #timer { font-size:28px; min-width:84px; text-align:center; color:#fff; text-shadow:0 0 12px var(--cyan); }
+  #who { position:fixed; top:62px; left:0; right:0; text-align:center; font-weight:700; font-size:14px; letter-spacing:.14em; text-shadow:0 0 8px #000; z-index:4; pointer-events:none; }
+  #msg { position:fixed; top:36%; width:100%; text-align:center; font-size:26px; font-weight:900; letter-spacing:.12em; pointer-events:none; color:#fff; text-shadow:0 0 14px var(--cyan), 0 0 4px #000; z-index:4; }
+  .circle { position:fixed; font-family:inherit; font-weight:900; letter-spacing:.06em; border-radius:50%; color:#fff; z-index:6; touch-action:none; border:2px solid; }
+  #fire { right:18px; bottom:96px; width:96px; height:96px; font-size:17px; border-color:#ff8aa0; background:radial-gradient(circle at 35% 30%, #ff7a92, #d4163c 70%); box-shadow:0 0 22px var(--red), inset 0 0 16px rgba(255,255,255,.35); }
+  #scope { right:34px; bottom:204px; width:64px; height:64px; border-color:#8ab6ff; background:radial-gradient(circle at 35% 30%, #6aa4ff, #1b3fa8 70%); box-shadow:0 0 16px var(--blue); }
+  #reload { left:18px; bottom:96px; width:78px; height:78px; font-size:12px; border-color:#ffd37a; background:radial-gradient(circle at 35% 30%, #ffc45c, #a65a00 70%); box-shadow:0 0 16px #ffae33; }
+  #night { left:28px; bottom:186px; width:58px; height:58px; border-color:#8dffb4; background:radial-gradient(circle at 35% 30%, #5dff9a, #0b6b36 70%); box-shadow:0 0 14px #3dff86; }
+  body.editing .circle { outline:3px dashed #ffe600; }
+  #edit { position:fixed; top:14px; right:10px; z-index:7; font-family:inherit; background:var(--panel); color:#cfe; border:1px solid var(--violet); border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:.1em; }
+  #bars { position:fixed; left:14px; right:14px; bottom:12px; display:flex; flex-direction:column; gap:7px; z-index:4; pointer-events:none; }
+  .bar { height:18px; border:1px solid rgba(255,255,255,.7); background:rgba(5,8,30,.7); border-radius:10px; overflow:hidden; position:relative; }
+  .bar i { display:block; height:100%; transition:width .15s; }
+  #hpf { background:linear-gradient(90deg, #14d86a, #7dffb0); width:100%; box-shadow:0 0 12px #3dff86; }
+  #enf { background:linear-gradient(90deg, #17a6ff, #2ff3ff); width:100%; box-shadow:0 0 12px var(--cyan); }
+  .bar b { position:absolute; left:10px; top:1px; font-size:10px; letter-spacing:.14em; text-shadow:0 0 4px #000; }
+  #dead { font-size:28px; background:radial-gradient(ellipse at center, rgba(120,0,30,.55), rgba(3,4,26,.95)); }
+  #deadtxt { color:#ffd0da; text-shadow:0 0 14px var(--red); letter-spacing:.1em; }
+  #deadbar { width:80%; max-width:420px; height:20px; border:2px solid var(--pink); border-radius:12px; overflow:hidden; background:rgba(10,4,24,.8); box-shadow:0 0 16px rgba(255,79,216,.5); }
+  #deadfill { display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--pink), var(--red)); box-shadow:0 0 14px var(--red); }
+  #board { text-align:left; font-size:14px; background:var(--panel); border:1px solid rgba(47,243,255,.45); border-radius:16px; padding:12px 16px; box-shadow:0 0 18px rgba(47,243,255,.25); }
+  #board div { padding:4px 0; }
 </style>
 </head>
 <body>
 
 <div id="home" class="screen on">
-  <h1>Lightair Space Tag</h1>
-  <div>4 v 4 camera laser tag</div>
-  <input class="name" id="nameinput" placeholder="Your name" maxlength="12">
-  <button class="btn" id="play">PLAY 4v4</button>
-  <div id="err" style="color:#f66"></div>
+  <h1>Lightair<br>Space Tag</h1>
+  <div class="tag">4 v 4 &middot; camera laser tag</div>
+  <input class="name" id="nameinput" placeholder="CALLSIGN" maxlength="12">
+  <button class="btn" id="play">Launch 4v4</button>
+  <div id="err"></div>
 </div>
 
 <div id="lobby" class="screen">
   <h2 id="role">Connecting...</h2>
-  <div id="count" style="font-size:36px;font-weight:800">1 / 8</div>
+  <div id="count">1 / 8</div>
   <div id="plist"></div>
-  <div id="settings" style="display:none; background:#0008; border:1px solid #fff; border-radius:12px; padding:12px 16px; text-align:left; font-size:18px;">
-    <div style="font-weight:800; margin-bottom:8px;">Host settings</div>
-    <div>Match time:
+  <div id="settings" style="display:none">
+    <div class="ttl">Mission settings</div>
+    <div class="row"><span>Match time</span>
       <select id="setTime">
         <option value="60">1 min</option>
         <option value="120">2 min</option>
@@ -75,7 +119,7 @@
         <option value="600">10 min</option>
       </select>
     </div>
-    <div>Ammo:
+    <div class="row"><span>Ammo</span>
       <select id="setAmmo">
         <option value="10">10</option>
         <option value="20" selected>20</option>
@@ -84,7 +128,7 @@
         <option value="100">100</option>
       </select>
     </div>
-    <div>Reload time:
+    <div class="row"><span>Reload time</span>
       <select id="setReload">
         <option value="1000">1 sec</option>
         <option value="2000">2 sec</option>
@@ -94,8 +138,8 @@
       </select>
     </div>
   </div>
-  <button class="btn" id="readybtn" style="background:#27a">READY</button>
-  <button class="btn" id="startbtn" style="background:#1a7" disabled>START MATCH</button>
+  <button class="btn" id="readybtn">Ready</button>
+  <button class="btn" id="startbtn" disabled>Start match</button>
   <div id="hint">Needs at least 2 players, all ready.</div>
 </div>
 
@@ -146,15 +190,16 @@ function msg(t, ms = 800) { $('msg').textContent = t; setTimeout(() => $('msg').
 function resize() { fx.width = innerWidth; fx.height = innerHeight; }
 addEventListener('resize', resize); resize();
 
-const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 2 + .5, v: Math.random() * .0006 + .0002 }));
+const stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 2.2 + .5, v: Math.random() * .0007 + .0002 }));
 const beams = [];
 (function loop() {
-  fctx.clearRect(0, 0, fx.width, fx.height); fctx.fillStyle = '#fff8';
+  fctx.clearRect(0, 0, fx.width, fx.height); fctx.fillStyle = '#cfeaff99';
   for (const s of stars) { s.y += s.v; if (s.y > 1) s.y = 0; fctx.fillRect(s.x * fx.width, s.y * fx.height, s.s, s.s); }
   for (let i = beams.length - 1; i >= 0; i--) {
     const b = beams[i]; b.life--;
-    fctx.strokeStyle = b.color; fctx.lineWidth = 4; fctx.globalAlpha = b.life / 12;
-    fctx.beginPath(); fctx.moveTo(fx.width / 2, fx.height - 120); fctx.lineTo(fx.width / 2, fx.height / 2); fctx.stroke(); fctx.globalAlpha = 1;
+    fctx.strokeStyle = b.color; fctx.shadowColor = b.color; fctx.shadowBlur = 16; fctx.lineWidth = 5; fctx.globalAlpha = b.life / 12;
+    fctx.beginPath(); fctx.moveTo(fx.width / 2, fx.height - 130); fctx.lineTo(fx.width / 2, fx.height / 2); fctx.stroke();
+    fctx.globalAlpha = 1; fctx.shadowBlur = 0;
     if (b.life <= 0) beams.splice(i, 1);
   }
   requestAnimationFrame(loop);
@@ -256,7 +301,7 @@ function lobbyUpdate() {
 }
 function renderLobby(list) {
   $('count').textContent = list.length + ' / ' + MAX_PLAYERS;
-  $('plist').innerHTML = list.map(p => '<div>' + (p.ready ? '✅ ' : '⏳ ') + p.name + (p.id === myId ? ' (you)' : '') + '</div>').join('');
+  $('plist').innerHTML = list.map(p => '<div>' + (p.ready ? '🚀 ' : '🛰️ ') + p.name + (p.id === myId ? ' (you)' : '') + '</div>').join('');
   const allReady = list.length >= MIN_PLAYERS && list.every(p => p.ready);
   $('startbtn').disabled = !allReady;
   $('hint').textContent = list.length < MIN_PLAYERS ? 'Waiting for at least ' + MIN_PLAYERS + ' players...' : (allReady ? 'Everyone is ready. Start the match!' : 'Waiting for everyone to be ready...');
@@ -265,7 +310,7 @@ function sendAll(o) { players.forEach(p => { if (p.conn && p.conn.open) p.conn.s
 
 $('readybtn').onclick = () => {
   myReady = !myReady;
-  $('readybtn').textContent = myReady ? 'READY ✓ (tap to cancel)' : 'READY';
+  $('readybtn').textContent = myReady ? 'Ready ✓ (tap to cancel)' : 'Ready';
   if (isHost) { const me = players.find(p => p.id === myId); if (me) me.ready = myReady; lobbyUpdate(); }
   else if (hostConn && hostConn.open) hostConn.send({ t: 'ready', ready: myReady });
 };
@@ -390,9 +435,9 @@ function beginMatch(id, team, name, cfg) {
   ammo = MAX_AMMO; reloading = false; setEnergy();
   $('timer').textContent = Math.floor(MATCH_SEC / 60) + ':' + String(MATCH_SEC % 60).padStart(2, '0');
   myId = id; myTeam = team; myName = name || myName; alive = true; show(null);
-  const col = team === 'red' ? '#f33' : '#38f';
-  $('frame').style.boxShadow = 'inset 0 0 0 14px ' + col + ', inset 0 0 60px 18px ' + col;
-  $('who').innerHTML = myName + ' · <span style="color:' + col + '">' + team.toUpperCase() + ' TEAM</span>';
+  const col = team === 'red' ? '#ff3b5c' : '#3b8cff';
+  $('frame').style.boxShadow = 'inset 0 0 0 10px ' + col + ', inset 0 0 70px 20px ' + col;
+  $('who').innerHTML = myName + ' · <span style="color:' + col + ';text-shadow:0 0 10px ' + col + '">' + team.toUpperCase() + ' TEAM</span>';
   msg('You are ' + myName + ', ' + team.toUpperCase() + ' team', 2500);
 }
 
@@ -444,7 +489,7 @@ function fire() {
   if (editing || !alive || reloading) return;
   if (ammo <= 0) return reload();
   ammo--; setEnergy();
-  beams.push({ life: 12, color: myTeam === 'red' ? '#f44' : '#48f' });
+  beams.push({ life: 12, color: myTeam === 'red' ? '#ff5a78' : '#5aa2ff' });
   if (navigator.vibrate) navigator.vibrate(30);
   if (phoneInFront()) {
     if (isHost) applyHit(players.find(p => p.id === myId));
