@@ -159,12 +159,12 @@
 <button class="circle" id="scope">2x</button>
 <button class="circle" id="fire">FIRE</button>
 <div id="bars">
-  <div class="bar"><i id="hpf"></i><b>HEALTH <span id="hpn">100</span></b></div>
+  <div class="bar"><i id="hpf"></i><b>HEALTH <span id="hpn">400</span></b></div>
   <div class="bar"><i id="enf"></i><b>ENERGY <span id="ammo">20</span>/<span id="ammomax">20</span></b></div>
 </div>
 
 <script>
-const MAX_PLAYERS = 8, MIN_PLAYERS = 2, DAMAGE = 20, RESPAWN_MS = 5000;
+const MAX_PLAYERS = 8, MIN_PLAYERS = 2, DAMAGE = 5, RESPAWN_MS = 5000, MAX_HP = 400;
 const ROOM_ID = 'lightair-4v4-room-1';
 let MATCH_SEC = 180, MAX_AMMO = 20, RELOAD_MS = 3000;
 const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteor','Galaxy','Cosmo','Astro','Zenith','Eclipse','Vortex','Lunar','Stellar'];
@@ -270,7 +270,7 @@ $('play').onclick = async () => {
 };
 
 function newPlayer(id, name, conn) {
-  return { id, name, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
+  return { id, name, conn, ready: false, team: '', hp: MAX_HP, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null };
 }
 
 function becomeHostOrJoin() {
@@ -314,7 +314,7 @@ function joinAsPlayer() {
     hostConn = peer.connect(ROOM_ID, { reliable: true });
     hostConn.on('data', handlePlayerMsg);
     hostConn.on('open', () => { $('role').textContent = 'Joined the match'; hostConn.send({ t: 'name', name: myName }); });
-    hostConn.on('close', () => { if (started) { alive = false; msg('Host left. Match over.', 4000); setTimeout(() => location.reload(), 4200); } else { msg('Host left the lobby', 3000); setTimeout(() => location.reload(), 3200); } });
+    hostConn.on('close', () => { if (started) { alive = false; msg('Host left. Match over.', 4000); setTimeout(() => location.reload(), 4200); } });
   });
   peer.on('error', err => { $('role').textContent = 'Connection problem: ' + err.type; });
 }
@@ -356,10 +356,37 @@ function transferHost(targetId) {
   if (!isHost || started) return;
   const target = players.find(p => p.id === targetId);
   if (!target || !target.conn) return;
-  const roster = players.map(p => ({ id: p.id, name: p.name }));
-  target.conn.send({ t: 'becomeHost', roster, from: myId });
-  msg('Passing host...', 2500);
-  setTimeout(() => { location.reload(); }, 600);
+  target.conn.send({ t: 'becomeHost' });
+  // tell everyone else the room is moving, so they reconnect too
+  players.forEach(p => { if (p.conn && p.conn.open && p.id !== targetId) p.conn.send({ t: 'rejoin' }); });
+  msg('Passing host...', 3000);
+  // give the messages a moment to go out, then step down and join the new host as a normal player
+  setTimeout(() => stepDownAndJoin(2500), 500);
+}
+
+// leave the host role without reloading the page, then join ROOM_ID as an ordinary player
+function stepDownAndJoin(waitMs) {
+  const oldPeer = peer;
+  isHost = false; started = false; myReady = false;
+  $('readybtn').textContent = 'Ready';
+  $('settings').style.display = 'none';
+  players = [];
+  try { oldPeer.destroy(); } catch (e) {}
+  $('role').textContent = 'Joining new host...';
+  let tries = 0;
+  const attempt = () => {
+    peer = new Peer();
+    peer.on('open', () => {
+      hostConn = peer.connect(ROOM_ID, { reliable: true });
+      let opened = false;
+      hostConn.on('data', handlePlayerMsg);
+      hostConn.on('open', () => { opened = true; $('role').textContent = 'Joined the match'; hostConn.send({ t: 'name', name: myName }); });
+      hostConn.on('close', () => { if (started) { alive = false; msg('Host left. Match over.', 4000); setTimeout(() => location.reload(), 4200); } });
+      setTimeout(() => { if (!opened && tries++ < 10) { try { peer.destroy(); } catch (e) {} attempt(); } }, 2500);
+    });
+    peer.on('error', () => { if (tries++ < 10) { try { peer.destroy(); } catch (e) {} setTimeout(attempt, 1200); } else $('role').textContent = 'Could not join new host'; });
+  };
+  setTimeout(attempt, waitMs);
 }
 
 // ---------- host logic ----------
@@ -419,7 +446,7 @@ function applyHit(shooter, targetId) {
     if (target.conn) target.conn.send(died); else handlePlayerMsg(died);
     clearTimeout(target.respawnTimer);
     target.respawnTimer = setTimeout(() => {
-      target.hp = 100;
+      target.hp = MAX_HP;
       target.dead = false;
       if (target.conn) target.conn.send({ t: 'respawn' }); else handlePlayerMsg({ t: 'respawn' });
       pushState();
@@ -443,12 +470,13 @@ function endMatch() {
 let teamOf = {};
 function handlePlayerMsg(d) {
   if (d.t === 'gothit') gotHit();
-  if (d.t === 'welcome') myId = d.id;
+  if (d.t === 'welcome') { myId = d.id; started = false; }
   if (d.t === 'lobby') renderLobby(d.list);
   if (d.t === 'full') $('role').textContent = 'Match full or already started';
   if (d.t === 'start') beginMatch(d.id, d.team, d.name, d.cfg, d.teams);
   if (d.t === 'state') updateState(d);
   if (d.t === 'becomeHost') becomeNewHost(d);
+  if (d.t === 'rejoin') stepDownAndJoin(4500);
   if (d.t === 'died') {
     alive = false;
     show('dead');
@@ -471,7 +499,7 @@ function handlePlayerMsg(d) {
     ammo = MAX_AMMO;
     setEnergy();
     $('hpf').style.width = '100%';
-    $('hpn').textContent = 100;
+    $('hpn').textContent = MAX_HP;
     show(null);
   }
   if (d.t === 'over') { clearInterval(deathTimer); showOver(d); }
@@ -480,18 +508,22 @@ function handlePlayerMsg(d) {
 // old host told me to take over: I leave the old room, claim the room name and wait for everyone to rejoin
 function becomeNewHost(d) {
   msg('You are the new host', 3000);
-  try { if (hostConn) hostConn.close(); } catch (e) {}
-  try { peer.destroy(); } catch (e) {}
+  $('role').textContent = 'Becoming host...';
+  hostConn = null;
+  started = false;
+  const oldPeer = peer;
+  // do not let the old connection closing throw us out of the lobby
+  try { oldPeer.destroy(); } catch (e) {}
   let tries = 0;
   const claim = () => {
     peer = new Peer(ROOM_ID);
     peer.on('open', () => startHosting(1));
     peer.on('error', err => {
-      if (err.type === 'unavailable-id' && tries++ < 10) { try { peer.destroy(); } catch (e) {} setTimeout(claim, 700); }
+      if (err.type === 'unavailable-id' && tries++ < 15) { try { peer.destroy(); } catch (e) {} setTimeout(claim, 800); }
       else $('role').textContent = 'Connection problem: ' + err.type;
     });
   };
-  setTimeout(claim, 1200);
+  setTimeout(claim, 1000);
 }
 
 $('startbtn').onclick = () => { if (isHost) tryStart(); else if (hostConn && hostConn.open) hostConn.send({ t: 'start' }); };
@@ -535,7 +567,7 @@ function updateState(m) {
   $('sr').textContent = 'RED ' + m.score.red; $('sb').textContent = 'BLUE ' + m.score.blue;
   $('timer').textContent = Math.floor(m.left / 60) + ':' + String(m.left % 60).padStart(2, '0');
   const me = m.players.find(p => p.id === myId);
-  if (me) { $('hpf').style.width = me.hp + '%'; $('hpn').textContent = me.hp; }
+  if (me) { $('hpf').style.width = (me.hp / MAX_HP * 100) + '%'; $('hpn').textContent = me.hp; }
 }
 
 function showOver(m) {
