@@ -10,6 +10,10 @@
   .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#050818; z-index:20; text-align:center; padding:20px; box-sizing:border-box; }
   .screen.on { display:flex; }
   .btn { font-size:24px; font-weight:800; border:0; border-radius:14px; padding:18px 36px; color:#fff; background:#c22; box-shadow:0 0 18px #f44; }
+  .btn:disabled { background:#444; box-shadow:none; color:#999; }
+  input.name { font-size:22px; padding:12px; border-radius:10px; border:0; text-align:center; width:230px; user-select:text; -webkit-user-select:text; touch-action:auto; }
+  #plist { font-size:20px; min-width:240px; text-align:left; }
+  #plist div { padding:4px 0; }
   #cam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .25s, filter .25s; }
   #fx { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
   #frame { position:fixed; inset:0; pointer-events:none; z-index:2; }
@@ -48,16 +52,18 @@
 <div id="home" class="screen on">
   <h1>Lightair Space Tag</h1>
   <div>4 v 4 camera laser tag</div>
+  <input class="name" id="nameinput" placeholder="Your name" maxlength="12">
   <button class="btn" id="play">PLAY 4v4</button>
   <div id="err" style="color:#f66"></div>
 </div>
 
 <div id="lobby" class="screen">
   <h2 id="role">Connecting...</h2>
-  <div>Your name: <b id="lname"></b></div>
-  <div id="count" style="font-size:40px;font-weight:800">1 / 8</div>
-  <button class="btn" id="startbtn" style="background:#1a7">START MATCH</button>
-  <div>Any player can start. Up to 8 players.</div>
+  <div id="count" style="font-size:36px;font-weight:800">1 / 8</div>
+  <div id="plist"></div>
+  <button class="btn" id="readybtn" style="background:#27a">READY</button>
+  <button class="btn" id="startbtn" style="background:#1a7" disabled>START MATCH</button>
+  <div id="hint">Needs at least 2 players, all ready.</div>
 </div>
 
 <div id="dead" class="screen"><div id="deadtxt"></div></div>
@@ -78,17 +84,17 @@
 <button class="circle" id="fire">FIRE</button>
 <div id="bars">
   <div class="bar"><i id="hpf"></i><b>HEALTH <span id="hpn">100</span></b></div>
-  <div class="bar"><i id="enf"></i><b>ENERGY <span id="ammo">15</span>/15</b></div>
+  <div class="bar"><i id="enf"></i><b>ENERGY <span id="ammo">20</span>/20</b></div>
 </div>
 
 <script>
 const ROOM_ID = 'lightair-4v4-room-1';
-const MAX_PLAYERS = 8, MATCH_SEC = 180, DAMAGE = 20, RESPAWN_MS = 5000;
-const MAX_AMMO = 15, RELOAD_MS = 3000;
+const MAX_PLAYERS = 8, MIN_PLAYERS = 2, MATCH_SEC = 180, DAMAGE = 20, RESPAWN_MS = 5000;
+const MAX_AMMO = 20, RELOAD_MS = 3000;
 const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteor','Galaxy','Cosmo','Astro','Zenith','Eclipse','Vortex','Lunar','Stellar'];
 
 let ammo = MAX_AMMO, reloading = false, scoped = false, night = false, alive = false;
-let myId = 0, myTeam = '', myName = '', isHost = false, peer = null, hostConn = null, editing = false;
+let myId = 0, myTeam = '', myName = '', isHost = false, peer = null, hostConn = null, editing = false, myReady = false;
 const $ = id => document.getElementById(id);
 const cam = $('cam'), fx = $('fx'), fctx = fx.getContext('2d');
 const probe = document.createElement('canvas'), pctx = probe.getContext('2d', { willReadFrequently: true });
@@ -159,8 +165,8 @@ $('play').onclick = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     cam.srcObject = stream; await cam.play();
   } catch (e) { $('err').textContent = 'Allow camera access and open this page over HTTPS.'; return; }
-  myName = NAMES[Math.floor(Math.random() * NAMES.length)] + ' ' + (10 + Math.floor(Math.random() * 90));
-  $('lname').textContent = myName;
+  const typed = $('nameinput').value.trim();
+  myName = typed || (NAMES[Math.floor(Math.random() * NAMES.length)] + ' ' + (10 + Math.floor(Math.random() * 90)));
   show('lobby');
   becomeHostOrJoin();
 };
@@ -170,13 +176,13 @@ function becomeHostOrJoin() {
   peer.on('open', () => {
     isHost = true;
     $('role').textContent = 'You are the host';
-    players.push({ id: 1, name: myName, conn: null, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
+    players.push({ id: 1, name: myName, conn: null, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
     myId = 1; lobbyUpdate();
     peer.on('connection', conn => {
       conn.on('open', () => {
         if (started || players.length >= MAX_PLAYERS) { conn.send({ t: 'full' }); return setTimeout(() => conn.close(), 500); }
         const id = nextFreeId();
-        players.push({ id, name: 'Player ' + id, conn, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
+        players.push({ id, name: 'Player ' + id, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
         conn.send({ t: 'welcome', id });
         lobbyUpdate();
       });
@@ -202,19 +208,43 @@ function joinAsPlayer() {
   peer.on('error', err => { $('role').textContent = 'Connection problem: ' + err.type; });
 }
 
-// ---------- host logic ----------
+// ---------- lobby ----------
+function lobbyList() { return players.map(p => ({ id: p.id, name: p.name, ready: p.ready })); }
 function lobbyUpdate() {
-  $('count').textContent = players.length + ' / ' + MAX_PLAYERS;
-  sendAll({ t: 'count', n: players.length });
+  const list = lobbyList();
+  renderLobby(list);
+  sendAll({ t: 'lobby', list });
+}
+function renderLobby(list) {
+  $('count').textContent = list.length + ' / ' + MAX_PLAYERS;
+  $('plist').innerHTML = list.map(p => '<div>' + (p.ready ? '✅ ' : '⏳ ') + p.name + (p.id === myId ? ' (you)' : '') + '</div>').join('');
+  const allReady = list.length >= MIN_PLAYERS && list.every(p => p.ready);
+  $('startbtn').disabled = !allReady;
+  $('hint').textContent = list.length < MIN_PLAYERS ? 'Waiting for at least ' + MIN_PLAYERS + ' players...' : (allReady ? 'Everyone is ready. Start the match!' : 'Waiting for everyone to be ready...');
 }
 function sendAll(o) { players.forEach(p => { if (p.conn && p.conn.open) p.conn.send(o); }); }
 
+$('readybtn').onclick = () => {
+  myReady = !myReady;
+  $('readybtn').textContent = myReady ? 'READY ✓ (tap to cancel)' : 'READY';
+  if (isHost) { const me = players.find(p => p.id === myId); if (me) me.ready = myReady; lobbyUpdate(); }
+  else if (hostConn && hostConn.open) hostConn.send({ t: 'ready', ready: myReady });
+};
+
+// ---------- host logic ----------
 function hostGets(conn, d) {
   const me = players.find(p => p.conn === conn);
   if (!me) return;
-  if (d.t === 'name') me.name = String(d.name).slice(0, 14);
-  if (d.t === 'start' && !started) hostStart();
+  if (d.t === 'name') { me.name = String(d.name).slice(0, 14); lobbyUpdate(); }
+  if (d.t === 'ready') { me.ready = !!d.ready; lobbyUpdate(); }
+  if (d.t === 'start') tryStart();
   if (d.t === 'hit') applyHit(me);
+}
+
+function tryStart() {
+  if (started) return;
+  if (players.length < MIN_PLAYERS || !players.every(p => p.ready)) return;
+  hostStart();
 }
 
 function hostStart() {
@@ -271,7 +301,7 @@ function endMatch() {
 function handlePlayerMsg(d) {
   if (d.t === 'gothit') gotHit();
   if (d.t === 'welcome') myId = d.id;
-  if (d.t === 'count') $('count').textContent = d.n + ' / ' + MAX_PLAYERS;
+  if (d.t === 'lobby') renderLobby(d.list);
   if (d.t === 'full') $('role').textContent = 'Match full or already started';
   if (d.t === 'start') beginMatch(d.id, d.team, d.name);
   if (d.t === 'state') updateState(d);
@@ -284,7 +314,7 @@ function handlePlayerMsg(d) {
   if (d.t === 'over') showOver(d);
 }
 
-$('startbtn').onclick = () => { if (isHost) hostStart(); else if (hostConn && hostConn.open) hostConn.send({ t: 'start' }); };
+$('startbtn').onclick = () => { if (isHost) tryStart(); else if (hostConn && hostConn.open) hostConn.send({ t: 'start' }); };
 
 function beginMatch(id, team, name) {
   myId = id; myTeam = team; myName = name || myName; alive = true; show(null);
@@ -361,7 +391,7 @@ function applyView() {
   cam.style.transform = scoped ? 'scale(2)' : 'scale(1)';
   cam.style.filter = night ? 'brightness(2.2) contrast(1.2) sepia(1) hue-rotate(60deg) saturate(3)' : 'none';
 }
-$('scope').addEventListener('click', () => { if (!editing) { scoped = !scoped; applyView(); } });
+$('scope').addEventListener('click', () => { if (!editing) { scoped = !scoped; night = scoped; applyView(); } });
 $('night').addEventListener('click', () => { if (!editing) { night = !night; applyView(); } });
 $('reload').addEventListener('click', reload);
 $('fire').addEventListener('pointerdown', e => { if (editing) return; e.preventDefault(); fire(); });
