@@ -126,6 +126,7 @@
 <script>
 const MAX_PLAYERS = 8, MIN_PLAYERS = 2, DAMAGE = 20, RESPAWN_MS = 5000;
 const ROOM_ID = 'lightair-4v4-room-1';
+const DARK_NEEDED = 0.30, BRIGHT_NEEDED = 0.30;
 let MATCH_SEC = 180, MAX_AMMO = 20, RELOAD_MS = 3000;
 const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteor','Galaxy','Cosmo','Astro','Zenith','Eclipse','Vortex','Lunar','Stellar'];
 
@@ -134,6 +135,8 @@ let myId = 0, myTeam = '', myName = '', isHost = false, peer = null, hostConn = 
 let deathTimer = null;
 const $ = id => document.getElementById(id);
 const cam = $('cam'), fx = $('fx'), fctx = fx.getContext('2d');
+const probe = document.createElement('canvas'), pctx = probe.getContext('2d', { willReadFrequently: true });
+probe.width = 40; probe.height = 40;
 
 let players = [];
 let started = false, left = 180, clock = null;
@@ -414,7 +417,23 @@ function showOver(m) {
   $('board').innerHTML = m.board.map((p, i) => '<div>' + (i + 1) + '. ' + p.name + ' (' + p.team + ')  kills ' + p.kills + '  deaths ' + p.deaths + '  hits ' + p.hits + '</div>').join('');
 }
 
-// ---------- shooting: every shot is a hit ----------
+// ---------- shooting: a hit needs a phone in front of the camera ----------
+function phoneInFront() {
+  const w = cam.videoWidth, h = cam.videoHeight; if (!w) return false;
+  const zoom = scoped ? 2 : 1;
+  const size = Math.min(w, h) * 0.5 / zoom;
+  pctx.drawImage(cam, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 40, 40);
+  const d = pctx.getImageData(0, 0, 40, 40).data;
+  let n = 0, dark = 0, bright = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    n++;
+    if (v < 45) dark++;
+    if (v > 215) bright++;
+  }
+  return dark / n > DARK_NEEDED || bright / n > BRIGHT_NEEDED;
+}
+
 function setEnergy() {
   $('enf').style.width = (ammo / MAX_AMMO * 100) + '%';
   $('ammo').textContent = ammo;
@@ -427,8 +446,10 @@ function fire() {
   ammo--; setEnergy();
   beams.push({ life: 12, color: myTeam === 'red' ? '#f44' : '#48f' });
   if (navigator.vibrate) navigator.vibrate(30);
-  if (isHost) applyHit(players.find(p => p.id === myId));
-  else if (hostConn && hostConn.open) hostConn.send({ t: 'hit' });
+  if (phoneInFront()) {
+    if (isHost) applyHit(players.find(p => p.id === myId));
+    else if (hostConn && hostConn.open) hostConn.send({ t: 'hit' });
+  }
   if (ammo === 0) reload();
 }
 
