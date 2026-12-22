@@ -45,6 +45,8 @@
   #hpf { background:#3f3; width:100%; } #enf { background:#4cf; width:100%; }
   .bar b { position:absolute; left:8px; top:-1px; font-size:12px; }
   #dead { background:#000c; font-size:34px; }
+  #deadbar { width:80%; max-width:420px; height:18px; border:2px solid #fff; border-radius:10px; overflow:hidden; background:#0008; }
+  #deadfill { display:block; height:100%; width:100%; background:#f44; box-shadow:0 0 12px #f44; }
 </style>
 </head>
 <body>
@@ -66,7 +68,10 @@
   <div id="hint">Needs at least 2 players, all ready.</div>
 </div>
 
-<div id="dead" class="screen"><div id="deadtxt"></div></div>
+<div id="dead" class="screen">
+  <div id="deadtxt"></div>
+  <div id="deadbar"><i id="deadfill"></i></div>
+</div>
 <div id="over" class="screen"><h2 id="winner"></h2><div id="board"></div><button class="btn" onclick="location.reload()">Play again</button></div>
 
 <video id="cam" playsinline muted autoplay></video>
@@ -95,6 +100,7 @@ const NAMES = ['Comet','Nova','Orbit','Pulsar','Quasar','Nebula','Photon','Meteo
 
 let ammo = MAX_AMMO, reloading = false, scoped = false, night = false, alive = false;
 let myId = 0, myTeam = '', myName = '', isHost = false, peer = null, hostConn = null, editing = false, myReady = false;
+let deathTimer = null;
 const $ = id => document.getElementById(id);
 const cam = $('cam'), fx = $('fx'), fctx = fx.getContext('2d');
 const probe = document.createElement('canvas'), pctx = probe.getContext('2d', { willReadFrequently: true });
@@ -176,13 +182,13 @@ function becomeHostOrJoin() {
   peer.on('open', () => {
     isHost = true;
     $('role').textContent = 'You are the host';
-    players.push({ id: 1, name: myName, conn: null, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
+    players.push({ id: 1, name: myName, conn: null, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null });
     myId = 1; lobbyUpdate();
     peer.on('connection', conn => {
       conn.on('open', () => {
         if (started || players.length >= MAX_PLAYERS) { conn.send({ t: 'full' }); return setTimeout(() => conn.close(), 500); }
         const id = nextFreeId();
-        players.push({ id, name: 'Player ' + id, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false });
+        players.push({ id, name: 'Player ' + id, conn, ready: false, team: '', hp: 100, kills: 0, deaths: 0, hits: 0, dead: false, respawnTimer: null });
         conn.send({ t: 'welcome', id });
         lobbyUpdate();
       });
@@ -208,7 +214,7 @@ function joinAsPlayer() {
   peer.on('error', err => { $('role').textContent = 'Connection problem: ' + err.type; });
 }
 
-// ---------- lobby ----------
+// PART 2 CONTINUES BELOW// ---------- lobby ----------
 function lobbyList() { return players.map(p => ({ id: p.id, name: p.name, ready: p.ready })); }
 function lobbyUpdate() {
   const list = lobbyList();
@@ -272,14 +278,17 @@ function applyHit(shooter) {
   const enemies = players.filter(p => p.team && p.team !== shooter.team && !p.dead);
   if (!enemies.length) return;
   const target = enemies[Math.floor(Math.random() * enemies.length)];
-  shooter.hits++; target.hp -= DAMAGE;
+  shooter.hits++;
+  target.hp = Math.max(0, target.hp - DAMAGE);
   if (target.conn) target.conn.send({ t: 'gothit' }); else gotHit();
   if (target.hp <= 0) {
-    target.hp = 0; target.dead = true; target.deaths++; shooter.kills++;
+    target.dead = true; target.deaths++; shooter.kills++;
     const died = { t: 'died', by: shooter.name, respawn: RESPAWN_MS };
     if (target.conn) target.conn.send(died); else handlePlayerMsg(died);
-    setTimeout(() => {
-      target.hp = 100; target.dead = false;
+    clearTimeout(target.respawnTimer);
+    target.respawnTimer = setTimeout(() => {
+      target.hp = 100;
+      target.dead = false;
       if (target.conn) target.conn.send({ t: 'respawn' }); else handlePlayerMsg({ t: 'respawn' });
       pushState();
     }, RESPAWN_MS);
@@ -289,6 +298,7 @@ function applyHit(shooter) {
 
 function endMatch() {
   clearInterval(clock);
+  players.forEach(p => clearTimeout(p.respawnTimer));
   const s = scores();
   const winner = s.red === s.blue ? 'draw' : (s.red > s.blue ? 'red' : 'blue');
   const board = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
@@ -306,12 +316,31 @@ function handlePlayerMsg(d) {
   if (d.t === 'start') beginMatch(d.id, d.team, d.name);
   if (d.t === 'state') updateState(d);
   if (d.t === 'died') {
-    alive = false; show('dead'); let s = d.respawn / 1000;
-    const set = () => $('deadtxt').textContent = 'Hit by ' + d.by + '. Respawn in ' + s;
-    set(); const t = setInterval(() => { s--; set(); if (s <= 0) clearInterval(t); }, 1000);
+    alive = false;
+    show('dead');
+    clearInterval(deathTimer);
+    let s = Math.round(d.respawn / 1000);
+    const set = () => $('deadtxt').textContent = 'Hit by ' + d.by + '. Respawn in ' + Math.max(s, 0);
+    set();
+    const fill = $('deadfill');
+    fill.style.transition = 'none';
+    fill.style.width = '100%';
+    void fill.offsetWidth;
+    fill.style.transition = 'width ' + d.respawn + 'ms linear';
+    fill.style.width = '0%';
+    deathTimer = setInterval(() => { s--; set(); if (s <= 0) clearInterval(deathTimer); }, 1000);
   }
-  if (d.t === 'respawn') { alive = true; show(null); }
-  if (d.t === 'over') showOver(d);
+  if (d.t === 'respawn') {
+    clearInterval(deathTimer);
+    alive = true;
+    reloading = false;
+    ammo = MAX_AMMO;
+    setEnergy();
+    $('hpf').style.width = '100%';
+    $('hpn').textContent = 100;
+    show(null);
+  }
+  if (d.t === 'over') { clearInterval(deathTimer); showOver(d); }
 }
 
 $('startbtn').onclick = () => { if (isHost) tryStart(); else if (hostConn && hostConn.open) hostConn.send({ t: 'start' }); };
@@ -381,6 +410,7 @@ function reload() {
   reloading = true; msg('RELOADING...', RELOAD_MS);
   const start = Date.now(), from = ammo;
   const iv = setInterval(() => {
+    if (!reloading) { clearInterval(iv); return; }
     const p = Math.min(1, (Date.now() - start) / RELOAD_MS);
     $('enf').style.width = ((from + (MAX_AMMO - from) * p) / MAX_AMMO * 100) + '%';
     if (p >= 1) { clearInterval(iv); ammo = MAX_AMMO; reloading = false; setEnergy(); }
